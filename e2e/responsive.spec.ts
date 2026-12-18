@@ -1,0 +1,106 @@
+// Doc 3 Part B §9–10: widths 360–1440 in dark and light; no horizontal page scroll; theme set
+// before paint; 44 px touch targets and labelled fields on mobile. Runs after flows.spec.ts
+// (same server), so pages have data.
+import { expect, test, type Page } from '@playwright/test';
+
+const WIDTHS = [360, 390, 768, 1024, 1440];
+const PAGES = [
+  '/dashboard',
+  '/orders',
+  '/orders/1',
+  '/inventory',
+  '/reports',
+  '/staff',
+  '/settings',
+  '/nope',
+];
+
+async function loginOwner(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill('admin');
+  await page.getByLabel('Password', { exact: true }).fill('owner-pass-1');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`all pages fit 360–1440 px in ${theme}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript((t) => localStorage.setItem('lt-theme', t), theme);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginOwner(page);
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const path of PAGES) {
+        await page.goto(path);
+        await page.waitForLoadState('networkidle');
+        expect(await page.locator('html').getAttribute('data-theme'), `${path} theme`).toBe(theme);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(overflow, `${path} @ ${width}px horizontal overflow`).toBeLessThanOrEqual(0);
+        if (width === 360 || width === 1440)
+          await page.screenshot({
+            path: `test-results/screens/${theme}-${width}${path.replace(/\//g, '_')}.png`,
+            fullPage: true,
+          });
+      }
+    }
+  });
+}
+
+test('theme is set before first paint (no flash)', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('lt-theme', 'light');
+    // Record the attribute as soon as <body> starts, before React mounts.
+    document.addEventListener('readystatechange', () => {
+      if (document.readyState === 'interactive')
+        (window as unknown as { firstTheme: string | null }).firstTheme =
+          document.documentElement.getAttribute('data-theme');
+    });
+  });
+  await page.goto('/login');
+  expect(await page.evaluate(() => (window as unknown as { firstTheme: string }).firstTheme)).toBe(
+    'light',
+  );
+});
+
+test('mobile: touch targets ≥ 44 px, every field labelled, drawer nav works', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginOwner(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const path of ['/orders', '/orders/1', '/inventory', '/settings', '/orders?new=1']) {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+    const problems = await page.evaluate(() => {
+      const out: string[] = [];
+      const els = document.querySelectorAll<HTMLElement>(
+        'button, input:not([type=radio]):not([type=checkbox]), select, textarea',
+      );
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) continue; // hidden
+        if (r.height < 44)
+          out.push(
+            `${el.tagName} "${el.textContent || el.getAttribute('aria-label') || ''}" ${r.height}px`,
+          );
+        if (el.matches('input, select, textarea')) {
+          const f = el as HTMLInputElement;
+          if (!f.labels?.length && !f.getAttribute('aria-label'))
+            out.push(`unlabelled ${el.tagName}`);
+        }
+      }
+      return out;
+    });
+    expect(problems, path).toEqual([]);
+  }
+  await page.goto('/orders');
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const menu = page.getByRole('complementary', { name: 'Menu' });
+  await menu.getByRole('link', { name: 'Inventory' }).click();
+  await expect(page).toHaveURL(/\/inventory$/);
+  await expect(menu).toBeHidden();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+});

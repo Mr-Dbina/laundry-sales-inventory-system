@@ -10,14 +10,22 @@
   --color-muted: var(--text-muted);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-solid-hover: var(--accent-solid-hover);
+  --color-accent-text: var(--accent-text);
+  --color-on-accent: var(--on-accent);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-danger-text: var(--danger-text);
+  --color-overlay: var(--overlay);
 }
 
 body {
+  font-size: 15px;
   background: var(--bg);
   color: var(--text);
+  line-height: 1.6;
   font-family:
     ui-sans-serif,
     system-ui,
@@ -27,4 +35,30 @@ body {
     'Helvetica Neue',
     Arial,
     sans-serif;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+dialog::backdrop {
+  background: var(--overlay);
+}
+
+dialog {
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

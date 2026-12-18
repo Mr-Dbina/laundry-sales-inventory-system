@@ -1,6 +1,9 @@
-/* Doc 3 Part B §2. Dark is primary; light set via data-theme="light". */
+/* Doc 3 Part B §2. Dark is primary; light set via data-theme="light".
+   --accent-solid / --accent-text / --on-accent are AA fixes: white on the spec dark accent
+   (#6366f1) is 4.47:1 and accent text on the dark surface is 4.2:1, both under 4.5:1. */
 :root,
 [data-theme='dark'] {
+  color-scheme: dark;
   --bg: #0b0b0c;
   --surface: #131316;
   --surface-2: #1b1b20;
@@ -9,12 +12,19 @@
   --text-muted: #9a9aa3;
   --accent: #6366f1;
   --accent-hover: #7c7ff5;
+  --accent-solid: #5f62ef;
+  --accent-solid-hover: #4f52e0;
+  --accent-text: #8b8ef7;
+  --on-accent: #ffffff;
   --success: #22c55e;
   --warning: #f59e0b;
   --danger: #ef4444;
+  --danger-text: #f87171;
+  --overlay: rgb(0 0 0 / 0.6);
 }
 
 [data-theme='light'] {
+  color-scheme: light;
   --bg: #ffffff;
   --surface: #f7f7f8;
   --surface-2: #efeff1;
@@ -23,7 +33,13 @@
   --text-muted: #62626b;
   --accent: #4f46e5;
   --accent-hover: #4338ca;
+  --accent-solid: #4f46e5;
+  --accent-solid-hover: #4338ca;
+  --accent-text: #4338ca;
+  --on-accent: #ffffff;
   --success: #16a34a;
   --warning: #d97706;
   --danger: #dc2626;
+  --danger-text: #b91c1c;
+  --overlay: rgb(0 0 0 / 0.4);
 }

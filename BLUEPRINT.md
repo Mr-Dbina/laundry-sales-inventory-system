@@ -2898,15 +2898,15 @@ Run all tests; call each new endpoint with valid, invalid, and unauthorized inpu
 **Covers:** Doc 3 SCR-1–SCR-11, FLOW-1–FLOW-7, CMP-1–CMP-10, Part B.
 
 **Checklist**
-- [ ] Tokens for dark and light themes; no flash of wrong theme
-- [ ] Shared components CMP-1 to CMP-10
-- [ ] Sidebar: desktop 240, tablet rail, mobile drawer
-- [ ] Login, Dashboard, Orders, New order drawer, Order detail, Inventory, Item form, Reports, Staff, Settings, 404
-- [ ] All states: loading, empty, error, success, forbidden, offline banner
-- [ ] API client with standard error handling and session expiry redirect
-- [ ] Chart with tooltip, delta, and table alternative
-- [ ] Widths 360, 390, 768, 1024, 1440 in dark and light
-- [ ] Accessibility checklist passes
+- [x] Tokens for dark and light themes; no flash of wrong theme
+- [x] Shared components CMP-1 to CMP-10
+- [x] Sidebar: desktop 240, tablet rail, mobile drawer
+- [x] Login, Dashboard, Orders, New order drawer, Order detail, Inventory, Item form, Reports, Staff, Settings, 404
+- [x] All states: loading, empty, error, success, forbidden, offline banner
+- [x] API client with standard error handling and session expiry redirect
+- [x] Chart with tooltip, delta, and table alternative
+- [x] Widths 360, 390, 768, 1024, 1440 in dark and light
+- [x] Accessibility checklist passes
 
 **Prompt**
 
@@ -3148,7 +3148,7 @@ Show local and remote smoke tests, backup object in R2, restore drill result, up
 | 3 Auth and access | Done | 2026-12-18 | 2026-12-18 | In-memory login limiter; CF-Connecting-IP trusted only from loopback; writes 60/min limit + Origin check left for Phase 7 |
 | 4 Core feature API | Done | 2026-12-18 | 2026-12-18 | Owner edit keeps original soap movements; inactive service = 404 SERVICE_NOT_FOUND |
 | 5 Supporting features | Done | 2026-12-18 | 2026-12-18 | R2 via aws4fetch (TRD 2.4); 4 weekly copies left to R2 lifecycle rule (Phase 9); snapshot saved with journal_mode=DELETE; from/to default to today Manila |
-| 6 Frontend integration | Not started | | | |
+| 6 Frontend integration | Done | 2026-12-18 | 2026-12-18 | Playwright 14/14 on temp DB (FLOW-1–7, 360–1440 px, dark/light); added AA tokens --accent-solid/--accent-text (spec dark accent 4.47:1); History built from detail data (no audit endpoint); no "Back up now" API, Backup tab shows status; Login shows cached shop name (settings owner-only); 200% zoom + screen reader not manually verified |
 | 7 Security hardening | Not started | | | |
 | 8 Testing and polish | Not started | | | Investigate Vitest "failed to find the runner" on first run after new imports (rerun passes) |
 | 9 Deployment | Not started | | | |
