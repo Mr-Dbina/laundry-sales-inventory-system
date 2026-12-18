@@ -70,10 +70,10 @@ describe('auth on every new catalog route', () => {
 });
 
 describe('services (API-8 to API-11)', () => {
-  it('lists the 7 seeded services sorted, any logged-in user', async () => {
+  it('lists the 12 seeded services sorted, any logged-in user', async () => {
     const { status, body } = await call('GET', '/services', undefined, staff);
     expect(status).toBe(200);
-    expect(body.data).toHaveLength(7);
+    expect(body.data).toHaveLength(12);
     expect(body.data[0]).toMatchObject({
       id: 1,
       sortOrder: 1,

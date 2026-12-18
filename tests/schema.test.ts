@@ -123,11 +123,27 @@ describe('migrations', () => {
     const services = db
       .prepare('SELECT name, rate_centavos_per_kg AS rate FROM services ORDER BY sort_order')
       .all();
-    expect(services).toHaveLength(7);
+    expect(services).toHaveLength(12); // 7 from 0008 + 5 self-service from 0009
     expect(services[0]).toEqual({ name: 'Wash, dry, fold + soap', rate: 12000 });
     expect(db.prepare("SELECT value FROM settings WHERE key = 'shop.name'").get()).toEqual({
       value: 'My Laundry Shop',
     });
+  });
+
+  it('seed 5 self-service services, repeatably, soap only on SS1 and SS3', () => {
+    db.exec(readFileSync('drizzle/0009_seed_self_service.up.sql', 'utf8'));
+    const rows = db
+      .prepare(
+        "SELECT name, includes_soap AS soap, rate_centavos_per_kg AS rate FROM services WHERE name LIKE 'Self-service:%' ORDER BY sort_order",
+      )
+      .all();
+    expect(rows).toEqual([
+      { name: 'Self-service: wash, dry + soap', soap: 1, rate: 9000 },
+      { name: 'Self-service: wash, dry (no soap)', soap: 0, rate: 8000 },
+      { name: 'Self-service: wash + soap', soap: 1, rate: 6000 },
+      { name: 'Self-service: wash only (no soap)', soap: 0, rate: 5000 },
+      { name: 'Self-service: dry only', soap: 0, rate: 4000 },
+    ]);
   });
 });
 
@@ -233,16 +249,16 @@ describe('up, down, up on an empty file', () => {
   it('reverts every migration and re-applies them', () => {
     const d = mkdtempSync(join(tmpdir(), 'lt-updown-'));
     const fresh = openDb(join(d, 'x.db'));
-    expect(migrateUp(fresh)).toHaveLength(8);
+    expect(migrateUp(fresh)).toHaveLength(9);
     expect(migrateUp(fresh)).toHaveLength(0);
-    expect(migrateDown(fresh, Infinity)).toHaveLength(8);
+    expect(migrateDown(fresh, Infinity)).toHaveLength(9);
     const left = fresh
       .prepare(
         `SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name <> 'schema_migrations'`,
       )
       .all();
     expect(left).toEqual([]);
-    expect(migrateUp(fresh)).toHaveLength(8);
+    expect(migrateUp(fresh)).toHaveLength(9);
     fresh.close();
     rmSync(d, { recursive: true, force: true });
   });

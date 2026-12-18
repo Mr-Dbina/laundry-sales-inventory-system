@@ -2397,6 +2397,7 @@ Enforcement is application-level: session middleware resolves the user; permissi
 | MIG-6 | 0006 | create_movements_audit | TBL-9, TBL-10, IDX-13–IDX-15 | MIG-4, MIG-5 | Yes |
 | MIG-7 | 0007 | create_settings | TBL-11 | none | Yes |
 | MIG-8 | 0008 | seed_services_settings | 7 services, default settings | MIG-3, MIG-7 | Yes |
+| MIG-9 | 0009 | seed_self_service | 5 self-service services (customer washes, dries, folds) | MIG-8 | Yes |
 
 ---
 
@@ -2415,6 +2416,11 @@ Services (A8: example rates, owner replaces before go-live):
 | 5 | Wash, dry, fold (no soap) | 0 | 11000 | 5 |
 | 6 | Wash, dry (no soap) | 0 | 10000 | 6 |
 | 7 | Wash only (no soap) | 0 | 8000 | 7 |
+| 8 | Self-service: wash, dry + soap | 1 | 9000 | 8 |
+| 9 | Self-service: wash, dry (no soap) | 0 | 8000 | 9 |
+| 10 | Self-service: wash + soap | 1 | 6000 | 10 |
+| 11 | Self-service: wash only (no soap) | 0 | 5000 | 11 |
+| 12 | Self-service: dry only | 0 | 4000 | 12 |
 
 Settings: `shop.name` = "My Laundry Shop", `app.theme_default` = "dark". No `service_consumables` rows (A9: owner fills).
 
@@ -2670,7 +2676,7 @@ INPUT
 Read Doc 4 in full; TRD Sections 2.4, 5.6, 4.3.
 
 OUTPUT
-- drizzle/schema.ts and migrations 0001 to 0008 with up and down
+- drizzle/schema.ts and migrations 0001 to 0009 with up and down
 - src/server/db/client.ts with pragmas
 - scripts/seed.ts, scripts/create-owner.ts
 - tests/schema.test.ts
