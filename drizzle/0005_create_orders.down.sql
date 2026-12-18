@@ -1,0 +1,10 @@
+DROP INDEX idx_payments_paid_at;
+DROP INDEX idx_payments_order_id;
+DROP TABLE payments;
+DROP INDEX idx_adjustments_order_id;
+DROP TABLE order_adjustments;
+DROP INDEX idx_orders_unpaid;
+DROP INDEX idx_orders_customer_name;
+DROP INDEX idx_orders_status;
+DROP INDEX idx_orders_created_at;
+DROP TABLE orders;

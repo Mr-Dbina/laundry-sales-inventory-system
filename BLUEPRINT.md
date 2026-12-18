@@ -2383,8 +2383,8 @@ Enforcement is application-level: session middleware resolves the user; permissi
 
 ## 9. Migrations
 
-- **Tool:** drizzle-kit generate, applied by `npm run db:migrate`.
-- **File naming:** `0001_create_users.sql` (ordered, never edited after apply).
+- **Tool:** hand-written `NNNN_name.up.sql` / `.down.sql` in `drizzle/` (drizzle-kit cannot generate downs), applied by `npm run db:migrate`, reverted by `npm run db:rollback`; journal table `schema_migrations`. Drizzle table definitions live in `src/server/db/schema.ts` for typed queries; a test fails if they drift from the SQL.
+- **File naming:** `0001_create_users.up.sql` + `0001_create_users.down.sql` (ordered, never edited after apply).
 - **Rules:** one logical change per migration; every migration has an up and a down; destructive changes use stop-use-then-drop across releases; migrations run inside a transaction; backup before production migrate; idempotent via the migration journal.
 
 | ID | Order | Name | Creates / changes | Depends on | Reversible |
@@ -2646,13 +2646,13 @@ Show npm run lint, typecheck, test, build passing; GET /health returns 200 { "su
 **Covers:** Doc 4 TBL-1–TBL-11, CON, IDX, MIG-1–MIG-8.
 
 **Checklist**
-- [ ] Drizzle schema and SQL migrations for MIG-1 to MIG-8, each with up and down
-- [ ] All constraints, indexes, and FKs exactly as Doc 4
-- [ ] DB client sets WAL, synchronous=NORMAL, foreign_keys=ON, busy_timeout=5000
-- [ ] Seed script inserts 7 services and default settings, repeatable
-- [ ] `scripts/create-owner.ts` reads OWNER_USERNAME and OWNER_PASSWORD, refuses if an owner exists
-- [ ] Schema test checks tables, constraints, and indexes exist
-- [ ] Migration up, down, up tested on an empty file
+- [x] Drizzle schema and SQL migrations for MIG-1 to MIG-8, each with up and down
+- [x] All constraints, indexes, and FKs exactly as Doc 4
+- [x] DB client sets WAL, synchronous=NORMAL, foreign_keys=ON, busy_timeout=5000
+- [x] Seed script inserts 7 services and default settings, repeatable
+- [x] `scripts/create-owner.ts` reads OWNER_USERNAME and OWNER_PASSWORD, refuses if an owner exists
+- [x] Schema test checks tables, constraints, and indexes exist
+- [x] Migration up, down, up tested on an empty file
 
 **Prompt**
 
@@ -3138,7 +3138,7 @@ Show local and remote smoke tests, backup object in R2, restore drill result, up
 | Phase | Status | Started | Finished | Notes / blockers |
 |---|---|---|---|---|
 | 1 Foundation | Done | 2026-12-18 | 2026-12-18 | Node 24; React 19, Hono 5, Zod 4 (latest majors) |
-| 2 Database | Not started | | | |
+| 2 Database | Done | 2026-12-18 | 2026-12-18 | Hand-written up/down SQL + own runner; dev sample orders (§10.2) deferred |
 | 3 Auth and access | Not started | | | |
 | 4 Core feature API | Not started | | | |
 | 5 Supporting features | Not started | | | |
