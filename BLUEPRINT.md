@@ -2960,16 +2960,16 @@ Run E2E, lint, tests; show screenshots at 360 and 1440 in both themes; report a1
 **Covers:** SEC-5–SEC-12, TRD 4.2–4.4.
 
 **Checklist**
-- [ ] SQL injection: only Drizzle parameterized queries
-- [ ] CSP and security headers verified; no dangerouslySetInnerHTML
-- [ ] CSRF: Origin check on state-changing requests; SameSite cookie
-- [ ] Every route has session and permission checks; owner-only rules verified
-- [ ] No secrets logged; passwords and hashes absent from responses
-- [ ] Login rate limit and lockout verified
-- [ ] `npm audit` clean of high/critical
-- [ ] CORS locked to same origin
-- [ ] Secrets scan of repo and history
-- [ ] Findings table closed or explained
+- [x] SQL injection: only Drizzle parameterized queries
+- [x] CSP and security headers verified; no dangerouslySetInnerHTML
+- [x] CSRF: Origin check on state-changing requests; SameSite cookie
+- [x] Every route has session and permission checks; owner-only rules verified
+- [x] No secrets logged; passwords and hashes absent from responses
+- [x] Login rate limit and lockout verified
+- [x] `npm audit` clean of high/critical
+- [x] CORS locked to same origin
+- [x] Secrets scan of repo and history
+- [x] Findings table closed or explained
 
 **Prompt**
 
@@ -3149,7 +3149,7 @@ Show local and remote smoke tests, backup object in R2, restore drill result, up
 | 4 Core feature API | Done | 2026-12-18 | 2026-12-18 | Owner edit keeps original soap movements; inactive service = 404 SERVICE_NOT_FOUND |
 | 5 Supporting features | Done | 2026-12-18 | 2026-12-18 | R2 via aws4fetch (TRD 2.4); 4 weekly copies left to R2 lifecycle rule (Phase 9); snapshot saved with journal_mode=DELETE; from/to default to today Manila |
 | 6 Frontend integration | Done | 2026-12-18 | 2026-12-18 | Playwright 14/14 on temp DB (FLOW-1–7, 360–1440 px, dark/light); added AA tokens --accent-solid/--accent-text (spec dark accent 4.47:1); History built from detail data (no audit endpoint); no "Back up now" API, Backup tab shows status; Login shows cached shop name (settings owner-only); 200% zoom + screen reader not manually verified |
-| 7 Security hardening | Not started | | | |
+| 7 Security hardening | Done | 2026-12-18 | 2026-12-18 | Findings closed (tests/security.test.ts): Origin check (host compare, missing Origin allowed for curl), 60 writes/min/user in-memory, Hono secureHeaders + CSP with theme-script hash, 64 KB body limit (413), JSON-only bodies; no CORS headers; npm audit: 0 prod, 4 moderate dev-only (drizzle-kit esbuild); secrets scan clean. Phase 9: confirm tunnel keeps public Host header or Origin check rejects writes |
 | 8 Testing and polish | Not started | | | Investigate Vitest "failed to find the runner" on first run after new imports (rerun passes) |
 | 9 Deployment | Not started | | | |
 

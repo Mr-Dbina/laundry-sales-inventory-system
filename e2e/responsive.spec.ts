@@ -26,6 +26,10 @@ async function loginOwner(page: Page) {
 for (const theme of ['dark', 'light'] as const) {
   test(`all pages fit 360–1440 px in ${theme}`, async ({ page }) => {
     test.setTimeout(120_000);
+    const cspErrors: string[] = []; // SEC-6: the CSP must not block the SPA or the theme script
+    page.on('console', (m) => {
+      if (/Content Security Policy/i.test(m.text())) cspErrors.push(m.text());
+    });
     await page.addInitScript((t) => localStorage.setItem('lt-theme', t), theme);
     await page.setViewportSize({ width: 1440, height: 900 });
     await loginOwner(page);
@@ -46,6 +50,7 @@ for (const theme of ['dark', 'light'] as const) {
           });
       }
     }
+    expect(cspErrors).toEqual([]);
   });
 }
 

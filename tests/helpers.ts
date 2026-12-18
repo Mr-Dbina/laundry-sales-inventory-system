@@ -2,9 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../src/server/app';
+import type { Logger } from '../src/server/logger';
 import { openDb } from '../src/server/db/client';
 import { migrateUp } from '../src/server/db/migrate';
 import { createLoginLimiter } from '../src/server/middleware/login-limit';
+import { createWriteLimiter } from '../src/server/middleware/security';
 import { hashPassword } from '../src/server/services/password';
 import { DEFAULT_STAFF_PERMISSIONS } from '../src/shared/permissions';
 
@@ -12,7 +14,7 @@ export const OWNER_PASSWORD = '12345678';
 export const STAFF_PASSWORD = 'staff-pass-1';
 
 /** Temp DB with migrations, one owner (admin) and one staff (maria). */
-export async function setupApp(opts: { now?: () => number } = {}) {
+export async function setupApp(opts: { now?: () => number; log?: Logger } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lt-app-'));
   const db = openDb(join(dir, 'app.db'));
   migrateUp(db);
@@ -33,9 +35,10 @@ export async function setupApp(opts: { now?: () => number } = {}) {
   );
   const app = createApp({
     db,
-    log: () => {},
+    log: opts.log ?? (() => {}),
     version: 'test',
     limiter: createLoginLimiter(opts.now),
+    writeLimiter: createWriteLimiter(opts.now),
   });
 
   const request = (method: string, path: string, body?: unknown, cookie?: string) =>
