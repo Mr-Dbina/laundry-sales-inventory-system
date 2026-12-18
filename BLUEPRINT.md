@@ -2829,14 +2829,14 @@ Run the integration suite; show each endpoint with valid, invalid, forbidden, an
 **Covers:** US-11–US-17, US-19, API-8–API-16, API-24–API-33, FLOW-6, FLOW-7.
 
 **Checklist**
-- [ ] Inventory items CRUD, restock, adjust with movement rows and audit
-- [ ] Services CRUD and consumables replace in one transaction
-- [ ] Analytics summary and series (Week, Month 5 buckets, Year 12) with delta, Manila grouping
-- [ ] Reports sales by service, payments by method, utang, status counts
-- [ ] CSV exports with BOM and formula neutralization
-- [ ] Settings get/patch with validated keys
-- [ ] Backup script with SQLite backup API, integrity check, R2 upload, retention, status write to settings
-- [ ] Tests TEST-18 to TEST-23
+- [x] Inventory items CRUD, restock, adjust with movement rows and audit
+- [x] Services CRUD and consumables replace in one transaction
+- [x] Analytics summary and series (Week, Month 5 buckets, Year 12) with delta, Manila grouping
+- [x] Reports sales by service, payments by method, utang, status counts
+- [x] CSV exports with BOM and formula neutralization
+- [x] Settings get/patch with validated keys
+- [x] Backup script with SQLite backup API, integrity check, R2 upload, retention, status write to settings
+- [x] Tests TEST-18 to TEST-23
 
 **Prompt**
 
@@ -3141,7 +3141,7 @@ Show local and remote smoke tests, backup object in R2, restore drill result, up
 | 2 Database | Done | 2026-12-18 | 2026-12-18 | Hand-written up/down SQL + own runner; dev sample orders (§10.2) deferred |
 | 3 Auth and access | Done | 2026-12-18 | 2026-12-18 | In-memory login limiter; CF-Connecting-IP trusted only from loopback; writes 60/min limit + Origin check left for Phase 7 |
 | 4 Core feature API | Done | 2026-12-18 | 2026-12-18 | Owner edit keeps original soap movements; inactive service = 404 SERVICE_NOT_FOUND |
-| 5 Supporting features | Not started | | | |
+| 5 Supporting features | Done | 2026-12-18 | 2026-12-18 | R2 via aws4fetch (TRD 2.4); 4 weekly copies left to R2 lifecycle rule (Phase 9); snapshot saved with journal_mode=DELETE; from/to default to today Manila |
 | 6 Frontend integration | Not started | | | |
 | 7 Security hardening | Not started | | | |
 | 8 Testing and polish | Not started | | | Investigate Vitest "failed to find the runner" on first run after new imports (rerun passes) |
