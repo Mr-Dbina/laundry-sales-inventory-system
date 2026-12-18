@@ -8,6 +8,7 @@ import { createLoginLimiter, type LoginLimiter } from './middleware/login-limit.
 import { requestLog } from './middleware/request-log.js';
 import { authRoutes } from './routes/auth.js';
 import { healthRoutes } from './routes/health.js';
+import { orderRoutes } from './routes/orders.js';
 import { userRoutes } from './routes/users.js';
 import type { AppEnv } from './types.js';
 
@@ -30,6 +31,7 @@ export function createApp({ db, log, version, cookieSecure = false, limiter }: A
     authRoutes({ orm, log, limiter: limiter ?? createLoginLimiter(), cookieSecure }),
   );
   app.route('/api/v1', userRoutes(orm));
+  app.route('/api/v1', orderRoutes(orm));
 
   app.notFound((c) =>
     c.json(

@@ -2766,15 +2766,15 @@ Run the auth test suite; call login, me, logout, users endpoints with valid, inv
 **Covers:** US-4, US-6–US-10, API-17–API-23, FLOW-2 to FLOW-5.
 
 **Checklist**
-- [ ] Pricing function with integer math and min 7 kg (shared, unit tested)
-- [ ] POST /orders in one transaction: snapshot, base, total, consumable movements, audit, idempotency
-- [ ] GET /orders with filters, search, pagination
-- [ ] GET /orders/:id with payments, adjustments, movements
-- [ ] PATCH status forward-only with audit
-- [ ] POST payments with overpayment guard, idempotency, paid update, audit
-- [ ] POST adjustments owner-only with below-paid guard, audit
-- [ ] PATCH order owner-only, blocked when paid > 0, audit
-- [ ] Integration tests TEST-5 to TEST-17
+- [x] Pricing function with integer math and min 7 kg (shared, unit tested)
+- [x] POST /orders in one transaction: snapshot, base, total, consumable movements, audit, idempotency
+- [x] GET /orders with filters, search, pagination
+- [x] GET /orders/:id with payments, adjustments, movements
+- [x] PATCH status forward-only with audit
+- [x] POST payments with overpayment guard, idempotency, paid update, audit
+- [x] POST adjustments owner-only with below-paid guard, audit
+- [x] PATCH order owner-only, blocked when paid > 0, audit
+- [x] Integration tests TEST-5 to TEST-17
 
 **Prompt**
 
@@ -3140,11 +3140,11 @@ Show local and remote smoke tests, backup object in R2, restore drill result, up
 | 1 Foundation | Done | 2026-12-18 | 2026-12-18 | Node 24; React 19, Hono 5, Zod 4 (latest majors) |
 | 2 Database | Done | 2026-12-18 | 2026-12-18 | Hand-written up/down SQL + own runner; dev sample orders (§10.2) deferred |
 | 3 Auth and access | Done | 2026-12-18 | 2026-12-18 | In-memory login limiter; CF-Connecting-IP trusted only from loopback; writes 60/min limit + Origin check left for Phase 7 |
-| 4 Core feature API | Not started | | | |
+| 4 Core feature API | Done | 2026-12-18 | 2026-12-18 | Owner edit keeps original soap movements; inactive service = 404 SERVICE_NOT_FOUND |
 | 5 Supporting features | Not started | | | |
 | 6 Frontend integration | Not started | | | |
 | 7 Security hardening | Not started | | | |
-| 8 Testing and polish | Not started | | | |
+| 8 Testing and polish | Not started | | | Investigate Vitest "failed to find the runner" on first run after new imports (rerun passes) |
 | 9 Deployment | Not started | | | |
 
 ---
