@@ -1,14 +1,35 @@
 import { Hono } from 'hono';
 import type { Db } from './db/client.js';
+import { createOrm } from './db/orm.js';
 import { AppError } from './errors.js';
 import type { Logger } from './logger.js';
+import { loadSession } from './middleware/auth.js';
+import { createLoginLimiter, type LoginLimiter } from './middleware/login-limit.js';
 import { requestLog } from './middleware/request-log.js';
+import { authRoutes } from './routes/auth.js';
 import { healthRoutes } from './routes/health.js';
+import { userRoutes } from './routes/users.js';
+import type { AppEnv } from './types.js';
 
-export function createApp({ db, log, version }: { db: Db; log: Logger; version: string }) {
-  const app = new Hono();
+export type AppDeps = {
+  db: Db;
+  log: Logger;
+  version: string;
+  cookieSecure?: boolean;
+  limiter?: LoginLimiter;
+};
+
+export function createApp({ db, log, version, cookieSecure = false, limiter }: AppDeps) {
+  const orm = createOrm(db);
+  const app = new Hono<AppEnv>();
   app.use('/api/*', requestLog(log));
+  app.use('/api/*', loadSession(orm));
   app.route('/api/v1', healthRoutes(db, version));
+  app.route(
+    '/api/v1',
+    authRoutes({ orm, log, limiter: limiter ?? createLoginLimiter(), cookieSecure }),
+  );
+  app.route('/api/v1', userRoutes(orm));
 
   app.notFound((c) =>
     c.json(

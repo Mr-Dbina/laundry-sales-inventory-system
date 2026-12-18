@@ -18,7 +18,7 @@ const log = createLogger(config.LOG_DIR);
 // shortcut: version read from cwd package.json; the service must start in the project folder.
 const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
 const db = openDb(config.DATABASE_PATH);
-const app = createApp({ db, log, version });
+const app = createApp({ db, log, version, cookieSecure: config.COOKIE_SECURE });
 
 if (config.NODE_ENV === 'production') {
   const spaIndex = serveStatic({ path: 'dist/web/index.html' });

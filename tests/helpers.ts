@@ -1,0 +1,63 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApp } from '../src/server/app';
+import { openDb } from '../src/server/db/client';
+import { migrateUp } from '../src/server/db/migrate';
+import { createLoginLimiter } from '../src/server/middleware/login-limit';
+import { hashPassword } from '../src/server/services/password';
+import { DEFAULT_STAFF_PERMISSIONS } from '../src/shared/permissions';
+
+export const OWNER_PASSWORD = '12345678';
+export const STAFF_PASSWORD = 'staff-pass-1';
+
+/** Temp DB with migrations, one owner (admin) and one staff (maria). */
+export async function setupApp(opts: { now?: () => number } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'lt-app-'));
+  const db = openDb(join(dir, 'app.db'));
+  migrateUp(db);
+  const now = new Date().toISOString();
+  const insert = db.prepare(
+    `INSERT INTO users (username, display_name, password_hash, role, permissions_json, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  insert.run('admin', 'Owner', await hashPassword(OWNER_PASSWORD), 'owner', '{}', now, now);
+  insert.run(
+    'maria',
+    'Maria',
+    await hashPassword(STAFF_PASSWORD),
+    'staff',
+    JSON.stringify(DEFAULT_STAFF_PERMISSIONS),
+    now,
+    now,
+  );
+  const app = createApp({
+    db,
+    log: () => {},
+    version: 'test',
+    limiter: createLoginLimiter(opts.now),
+  });
+
+  const request = (method: string, path: string, body?: unknown, cookie?: string) =>
+    app.request(`/api/v1${path}`, {
+      method,
+      headers: {
+        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(cookie && { Cookie: cookie }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  /** Logs in and returns the `lt_session=...` cookie pair. */
+  const login = async (username: string, password: string) => {
+    const res = await request('POST', '/auth/login', { username, password });
+    if (res.status !== 200) throw new Error(`login ${username} failed: ${res.status}`);
+    return res.headers.get('set-cookie')!.split(';')[0]!;
+  };
+
+  const cleanup = () => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  };
+  return { app, db, request, login, cleanup };
+}

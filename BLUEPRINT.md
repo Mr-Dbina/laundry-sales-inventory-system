@@ -2706,14 +2706,14 @@ Show migrate up/down/up, seeds twice, schema test, and the table/index list.
 **Covers:** US-1–US-3, API-1–API-7, SEC-1–SEC-4, FLOW-1.
 
 **Checklist**
-- [ ] Argon2id hashing and verification
-- [ ] Login, logout, me endpoints; session cookie httpOnly, SameSite=Lax, Secure per env
-- [ ] Session token random 32 bytes; only SHA-256 stored; 7-day expiry; rotate on login
-- [ ] Login rate limit 5/min/IP with lockout; no username enumeration
-- [ ] Permission middleware with ENUM-5 keys; owner implicit all
-- [ ] Owner-only user management endpoints with temporary password shown once
-- [ ] Last-owner protection
-- [ ] Tests for success, wrong password, lockout, deactivated user, forbidden role
+- [x] Argon2id hashing and verification
+- [x] Login, logout, me endpoints; session cookie httpOnly, SameSite=Lax, Secure per env
+- [x] Session token random 32 bytes; only SHA-256 stored; 7-day expiry; rotate on login
+- [x] Login rate limit 5/min/IP with lockout; no username enumeration
+- [x] Permission middleware with ENUM-5 keys; owner implicit all
+- [x] Owner-only user management endpoints with temporary password shown once
+- [x] Last-owner protection
+- [x] Tests for success, wrong password, lockout, deactivated user, forbidden role
 
 **Prompt**
 
@@ -3139,7 +3139,7 @@ Show local and remote smoke tests, backup object in R2, restore drill result, up
 |---|---|---|---|---|
 | 1 Foundation | Done | 2026-12-18 | 2026-12-18 | Node 24; React 19, Hono 5, Zod 4 (latest majors) |
 | 2 Database | Done | 2026-12-18 | 2026-12-18 | Hand-written up/down SQL + own runner; dev sample orders (§10.2) deferred |
-| 3 Auth and access | Not started | | | |
+| 3 Auth and access | Done | 2026-12-18 | 2026-12-18 | In-memory login limiter; CF-Connecting-IP trusted only from loopback; writes 60/min limit + Origin check left for Phase 7 |
 | 4 Core feature API | Not started | | | |
 | 5 Supporting features | Not started | | | |
 | 6 Frontend integration | Not started | | | |
