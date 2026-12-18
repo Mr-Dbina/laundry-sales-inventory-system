@@ -1,0 +1,29 @@
+/* Doc 3 Part B §2. Dark is primary; light set via data-theme="light". */
+:root,
+[data-theme='dark'] {
+  --bg: #0b0b0c;
+  --surface: #131316;
+  --surface-2: #1b1b20;
+  --border: #26262c;
+  --text: #ededef;
+  --text-muted: #9a9aa3;
+  --accent: #6366f1;
+  --accent-hover: #7c7ff5;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+}
+
+[data-theme='light'] {
+  --bg: #ffffff;
+  --surface: #f7f7f8;
+  --surface-2: #efeff1;
+  --border: #e3e3e7;
+  --text: #111113;
+  --text-muted: #62626b;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #dc2626;
+}
