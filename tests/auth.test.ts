@@ -68,6 +68,25 @@ describe('TEST-1 login success and session cookie', () => {
     expect((await t.request('GET', '/auth/me', undefined, first)).status).toBe(401);
   });
 
+  it('updates last_seen_at at most once per 5 minutes', async () => {
+    const cookie = await t.login('admin', OWNER_PASSWORD);
+    const seen = () =>
+      (t.db.prepare('SELECT last_seen_at AS s FROM sessions').get() as { s: string }).s;
+    const backdate = (min: number) => {
+      const iso = new Date(Date.now() - min * 60_000).toISOString();
+      t.db.prepare('UPDATE sessions SET last_seen_at = ?').run(iso);
+      return iso;
+    };
+    const recent = backdate(4);
+    await t.request('GET', '/auth/me', undefined, cookie);
+    expect(seen()).toBe(recent);
+    const stale = backdate(6);
+    const before = Date.now();
+    await t.request('GET', '/auth/me', undefined, cookie);
+    expect(Date.parse(seen())).toBeGreaterThanOrEqual(before);
+    expect(seen()).not.toBe(stale);
+  });
+
   it('rejects an expired session', async () => {
     const cookie = await t.login('admin', OWNER_PASSWORD);
     t.db.prepare(`UPDATE sessions SET expires_at = '2000-01-01T00:00:00.000Z'`).run();

@@ -1,11 +1,19 @@
 import Database from 'better-sqlite3';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb, type Db } from '../src/server/db/client';
 import { migrateUp } from '../src/server/db/migrate';
-import { runBackup, type R2Store } from '../src/server/services/backup';
+import { r2Store, runBackup, type R2Store } from '../src/server/services/backup';
 
 let dir: string;
 let db: Db;
@@ -103,6 +111,25 @@ describe('runBackup (US-19)', () => {
     });
   });
 
+  it('TEST-24: restore drill opens the snapshot as the live DB and reads the latest order', async () => {
+    const result = await run(fakeR2().store);
+    if (!result.ok) throw new Error(result.error);
+    const restored = join(dir, 'restore', 'laundry.db');
+    mkdirSync(join(dir, 'restore'));
+    copyFileSync(result.file, restored);
+
+    const live = openDb(restored);
+    try {
+      expect(live.pragma('integrity_check', { simple: true })).toBe('ok');
+      expect(migrateUp(live)).toHaveLength(0); // schema already current
+      expect(
+        live.prepare(`SELECT customer_name AS n FROM orders ORDER BY id DESC LIMIT 1`).get(),
+      ).toEqual({ n: 'Latest Customer' });
+    } finally {
+      live.close();
+    }
+  });
+
   it('retries a failed upload once', async () => {
     const r2 = fakeR2([], 1);
     expect((await run(r2.store)).ok).toBe(true);
@@ -129,5 +156,45 @@ describe('runBackup (US-19)', () => {
     expect(settings()['backup.last_status']).toBe('failed');
     expect(settings()['backup.last_error']).toMatch(/R2 credentials missing/);
     expect(existsSync(join(dir, 'backups', 'laundry-2026-12-18.db'))).toBe(true);
+  });
+});
+
+describe('r2Store (mocked fetch, no network)', () => {
+  const cfg = {
+    endpoint: 'https://acct.r2.example/',
+    bucket: 'lt',
+    keyId: 'KEYID',
+    secret: 'TOPSECRET',
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('signs PUT, LIST, DELETE against endpoint/bucket and parses listed keys', async () => {
+    const seen: { method: string; url: string; auth: string | null }[] = [];
+    vi.stubGlobal('fetch', async (req: Request) => {
+      seen.push({ method: req.method, url: req.url, auth: req.headers.get('authorization') });
+      const xml =
+        '<R><Contents><Key>daily/a.db</Key></Contents><Contents><Key>daily/b.db</Key></Contents></R>';
+      return new Response(req.method === 'GET' ? xml : null, { status: 200 });
+    });
+    const s = r2Store(cfg);
+    await s.put('daily/x.db', new Uint8Array([1]));
+    expect(await s.list('daily/')).toEqual(['daily/a.db', 'daily/b.db']);
+    await s.delete('daily/a.db');
+
+    expect(seen.map((r) => `${r.method} ${r.url}`)).toEqual([
+      'PUT https://acct.r2.example/lt/daily/x.db',
+      'GET https://acct.r2.example/lt?list-type=2&prefix=daily%2F',
+      'DELETE https://acct.r2.example/lt/daily/a.db',
+    ]);
+    for (const r of seen) expect(r.auth).toMatch(/^AWS4-HMAC-SHA256 Credential=KEYID\//);
+  });
+
+  it('errors carry only the HTTP status, never credentials', async () => {
+    vi.stubGlobal('fetch', async () => new Response('denied', { status: 403 }));
+    const err = await r2Store(cfg)
+      .put('k', new Uint8Array([1]))
+      .catch((e: Error) => e);
+    expect((err as Error).message).toBe('R2 PUT failed with HTTP 403');
+    expect((err as Error).message).not.toMatch(/TOPSECRET|KEYID/);
   });
 });

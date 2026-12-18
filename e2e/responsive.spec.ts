@@ -26,13 +26,16 @@ async function loginOwner(page: Page) {
 for (const theme of ['dark', 'light'] as const) {
   test(`all pages fit 360–1440 px in ${theme}`, async ({ page }) => {
     test.setTimeout(120_000);
-    const cspErrors: string[] = []; // SEC-6: the CSP must not block the SPA or the theme script
-    page.on('console', (m) => {
-      if (/Content Security Policy/i.test(m.text())) cspErrors.push(m.text());
-    });
     await page.addInitScript((t) => localStorage.setItem('lt-theme', t), theme);
     await page.setViewportSize({ width: 1440, height: 900 });
     await loginOwner(page);
+    // Phase 8: zero console errors (includes SEC-6 CSP violations) and no uncaught page errors.
+    // Attached after sign-in: the login page's session probe (GET /auth/me) returns 401 by design.
+    const errors: string[] = [];
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text());
+    });
+    page.on('pageerror', (e) => errors.push(e.message));
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
       for (const path of PAGES) {
@@ -50,7 +53,7 @@ for (const theme of ['dark', 'light'] as const) {
           });
       }
     }
-    expect(cspErrors).toEqual([]);
+    expect(errors).toEqual([]);
   });
 }
 

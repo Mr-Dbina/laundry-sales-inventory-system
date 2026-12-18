@@ -3022,15 +3022,15 @@ Run security tests, npm audit, secrets scan; show the findings table with zero o
 **Covers:** TEST-1–TEST-24, NFR-1–NFR-8, launch criteria.
 
 **Checklist**
-- [ ] Every TEST-x implemented and passing
-- [ ] Every Critical and High FAIL-x has a passing test
-- [ ] Single test command runs unit, integration, E2E
-- [ ] Coverage target met on services (90%)
-- [ ] Dashboard and orders list under target at 15,000 seeded orders
-- [ ] Manual exploratory pass at all widths, both themes
-- [ ] Copy reviewed against the copy table
-- [ ] No console errors, dead code, TODOs
-- [ ] README accurate
+- [x] Every TEST-x implemented and passing
+- [x] Every Critical and High FAIL-x has a passing test
+- [x] Single test command runs unit, integration, E2E
+- [x] Coverage target met on services (90%)
+- [x] Dashboard and orders list under target at 15,000 seeded orders
+- [x] Manual exploratory pass at all widths, both themes
+- [x] Copy reviewed against the copy table
+- [x] No console errors, dead code, TODOs
+- [x] README accurate
 
 **Prompt**
 
@@ -3150,7 +3150,7 @@ Show local and remote smoke tests, backup object in R2, restore drill result, up
 | 5 Supporting features | Done | 2026-12-18 | 2026-12-18 | R2 via aws4fetch (TRD 2.4); 4 weekly copies left to R2 lifecycle rule (Phase 9); snapshot saved with journal_mode=DELETE; from/to default to today Manila |
 | 6 Frontend integration | Done | 2026-12-18 | 2026-12-18 | Playwright 14/14 on temp DB (FLOW-1–7, 360–1440 px, dark/light); added AA tokens --accent-solid/--accent-text (spec dark accent 4.47:1); History built from detail data (no audit endpoint); no "Back up now" API, Backup tab shows status; Login shows cached shop name (settings owner-only); 200% zoom + screen reader not manually verified |
 | 7 Security hardening | Done | 2026-12-18 | 2026-12-18 | Findings closed (tests/security.test.ts): Origin check (host compare, missing Origin allowed for curl), 60 writes/min/user in-memory, Hono secureHeaders + CSP with theme-script hash, 64 KB body limit (413), JSON-only bodies; no CORS headers; npm audit: 0 prod, 4 moderate dev-only (drizzle-kit esbuild); secrets scan clean. Phase 9: confirm tunnel keeps public Host header or Origin check rejects writes |
-| 8 Testing and polish | Not started | | | Investigate Vitest "failed to find the runner" on first run after new imports (rerun passes) |
+| 8 Testing and polish | Done | 2026-12-18 | 2026-12-18 | TEST-1–24 and all 13 Critical/High FAIL-x mapped to passing tests (added TEST-24 restore drill, mocked-fetch R2 client test, last_seen throttle test); `npm run test:all` = Vitest 153 + Playwright 14; services coverage 98.3% stmts / 90.5% branches / 100% funcs / 98.7% lines (`test:coverage`, 90% thresholds, added @vitest/coverage-v8); `npm run perf` 15,000 orders: dashboard summary p95 6.8 ms, year series 17 ms, orders list 3.2 ms, utang 35 ms (NFR-1 PASS); responsive E2E now fails on any console/page error; E2E temp DB leak fixed (Windows hard-kill skipped cleanup); copy table 15/15 matched; Vitest runner flake not reproducible (cold cache, path-case) — mitigation in README |
 | 9 Deployment | Not started | | | |
 
 ---

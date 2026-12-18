@@ -1,7 +1,7 @@
 // E2E server: fresh temp DB (never data/laundry.db), owner + staff, built SPA from dist/web.
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../src/server/app';
@@ -12,7 +12,12 @@ import { DEFAULT_STAFF_PERMISSIONS } from '../src/shared/permissions';
 
 const E2E_PORT = 3199;
 
-const dir = mkdtempSync(join(tmpdir(), 'lt-e2e-'));
+// Fixed path wiped at start: on Windows Playwright hard-kills this process, so the signal
+// cleanup below never runs; a per-run mkdtemp dir would leak every run. Port 3199 already
+// limits this to one E2E server at a time.
+const dir = join(tmpdir(), 'lt-e2e');
+rmSync(dir, { recursive: true, force: true });
+mkdirSync(dir);
 const db = openDb(join(dir, 'e2e.db'));
 migrateUp(db);
 const now = new Date().toISOString();

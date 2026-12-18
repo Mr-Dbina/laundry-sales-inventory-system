@@ -22,17 +22,26 @@ npm run dev
 
 ## Scripts
 
-| Script                               | Does                                |
-| ------------------------------------ | ----------------------------------- |
-| `dev`                                | API with reload + Vite dev server   |
-| `build`                              | Builds `dist/web` and `dist/server` |
-| `start`                              | Runs the built server               |
-| `lint` / `format` / `typecheck`      | ESLint / Prettier / TypeScript      |
-| `test`                               | Vitest                              |
-| `db:migrate`, `seed`, `create-owner` | Phase 2 (stubs for now)             |
+| Script                          | Does                                                         |
+| ------------------------------- | ------------------------------------------------------------ |
+| `dev`                           | API with reload + Vite dev server                            |
+| `build`                         | Builds `dist/web` and `dist/server`                          |
+| `start`                         | Runs the built server                                        |
+| `lint` / `format` / `typecheck` | ESLint / Prettier / TypeScript                               |
+| `test`                          | Vitest unit + integration tests (temp DBs, R2 mocked)        |
+| `test:coverage`                 | Vitest with coverage on `src/server/services` (fails < 90%)  |
+| `test:e2e`                      | Builds, then Playwright E2E on a temp DB (port 3199)         |
+| `test:all`                      | `test` then `test:e2e`: the single full test command         |
+| `perf`                          | NFR-1 benchmark: 15,000 orders in a temp DB, p50/p95 per API |
+| `db:migrate` / `db:rollback`    | Apply pending migrations / revert the latest one             |
+| `seed`, `create-owner`          | Seed services; create the first owner account                |
+| `backup`                        | Snapshot the DB, upload to R2, prune old copies              |
+
+Tests never touch `DATABASE_PATH` and never call R2. First Playwright run: `npx playwright install chromium`.
 
 ## Common problems
 
 - Port 3000 busy: change `PORT` in `.env`.
 - "Invalid or missing environment variable(s): X": set X in `.env`.
 - `COOKIE_SECURE=true` on localhost breaks login: set it to `false` locally.
+- Vitest "failed to find the runner" (seen once right after adding imports mid-session; not reproducible on a clean or cold-cache run): rerun `npm test`; if it repeats, delete `node_modules/.vite/vitest`.
