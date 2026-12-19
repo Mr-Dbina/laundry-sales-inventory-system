@@ -162,13 +162,13 @@ test('FLOW-2 self-service order with add-ons', async ({ page }) => {
   await drawer.getByLabel('Weight (kg)').fill('7.5');
   await drawer.getByLabel('Liquid detergent · ₱15.00').fill('1');
   await drawer.getByLabel('Fabcon · ₱15.00').fill('1');
-  await drawer.getByLabel('Dryer extension (self-service) · ₱35.00').fill('1');
+  await drawer.getByLabel('Dryer extension (self-service) · ₱25.00').fill('1');
   await expect(drawer.getByTestId('price-preview')).toHaveText(
-    '1 × ₱160.00 + 1 × Liquid detergent + 1 × Fabcon + 1 × Dryer extension (self-service) = ₱225.00',
+    '1 × ₱160.00 + 1 × Liquid detergent + 1 × Fabcon + 1 × Dryer extension (self-service) = ₱215.00',
   );
   await drawer.getByRole('button', { name: 'Save order' }).click();
   await expect(page).toHaveURL(/\/orders\/2$/);
-  await expect(page.getByTestId('balance')).toHaveText('₱225.00');
+  await expect(page.getByTestId('balance')).toHaveText('₱215.00');
 });
 
 test('FLOW-3 record payment: overpayment blocked, partial saved', async ({ page }) => {

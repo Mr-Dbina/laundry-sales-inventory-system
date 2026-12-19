@@ -14,7 +14,7 @@ beforeEach(async () => {
 afterEach(() => t.cleanup());
 
 // Seeded by migration 0011: service 13 = "Drop-off: standard wash" at ₱220.00/load; 4 loads = ₱880.00.
-// Add-ons: 1 Liquid detergent ₱15, 3 Zonrox ₱15, 4 Dryer extension (self-service) ₱35.
+// Add-ons: 1 Liquid detergent ₱15, 3 Zonrox ₱15, 4 Dryer extension (self-service) ₱25.
 const newOrder = (over: Record<string, unknown> = {}) => ({
   customerName: 'Maria Santos',
   customerPhone: '09171234567',
@@ -66,10 +66,10 @@ describe('POST /orders (API-18)', () => {
       ],
     });
     expect(res.status).toBe(201);
-    expect(body.data).toMatchObject({ loads: 2, baseCentavos: 38500, totalCentavos: 38500 });
+    expect(body.data).toMatchObject({ loads: 2, baseCentavos: 37500, totalCentavos: 37500 });
     const detail = await json(await t.request('GET', `/orders/${body.data.id}`, undefined, staff));
     expect(detail.data.addons).toEqual([
-      { addonId: 4, addonName: 'Dryer extension (self-service)', priceCentavos: 3500, qty: 1 },
+      { addonId: 4, addonName: 'Dryer extension (self-service)', priceCentavos: 2500, qty: 1 },
       { addonId: 1, addonName: 'Liquid detergent', priceCentavos: 1500, qty: 2 },
     ]);
   });

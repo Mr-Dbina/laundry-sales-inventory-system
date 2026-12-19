@@ -2428,6 +2428,7 @@ Enforcement is application-level: session middleware resolves the user; permissi
 | MIG-10 | 0010 | per_load_pricing | Rename `rate_centavos_per_kg` → `price_centavos_per_load` (services, orders); add `orders.loads`; tables `addons`, `order_addons` (name/price snapshot) | MIG-9 | Yes |
 | MIG-11 | 0011 | seed_shop_prices | Owner's real prices: 7 per-load services, 5 add-ons; deactivates the 12 example services | MIG-10 | Yes |
 | MIG-12 | 0012 | addon_consumables | TBL-5b `addon_consumables` (stock per add-on qty). Default 1:10 mapping is seed data, not migration (`scripts/seed-consumables.sql`, run by `npm run seed`) | MIG-11 | Yes |
+| MIG-13 | 0013 | dryer_extension_price | Self-service dryer extension ₱35 → ₱25 per shop sign; only if still at the seeded ₱35 | MIG-11 | Yes |
 
 ---
 
@@ -2452,7 +2453,7 @@ Enforcement is application-level: session middleware resolves the user; permissi
 | Liquid detergent | 1500 |
 | Fabcon | 1500 |
 | Zonrox | 1500 |
-| Dryer extension (self-service) | 3500 |
+| Dryer extension (self-service) | 2500 (MIG-13; was 3500) |
 | Dryer extension (drop-off) | 2500 |
 
 Original example services (MIG-8/MIG-9, now inactive):
@@ -3296,6 +3297,7 @@ Use the original blueprint Section 7 process: describe, impact check (stop), upd
 | 0.1 | 2026-12-18 | Initial draft from brainstorm |
 | 1.0 | 2026-12-18 | Full docs 1–5; tunnel architecture chosen; offline SQLite; no Postgres in v1 |
 | 1.1 | 2026-12-19 | A&A LaundryTrack theme (Doc 3 Part B §2–3); 1:10 per-load and per-add-on soap deduction (A9, TBL-5b, MIG-12) |
+| 1.2 | 2026-12-19 | Self-service dryer extension ₱25 (MIG-13) |
 
 ## ID Index
 

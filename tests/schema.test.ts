@@ -152,7 +152,7 @@ describe('migrations', () => {
       { name: 'Liquid detergent', price: 1500 },
       { name: 'Fabcon', price: 1500 },
       { name: 'Zonrox', price: 1500 },
-      { name: 'Dryer extension (self-service)', price: 3500 },
+      { name: 'Dryer extension (self-service)', price: 2500 }, // MIG-13
       { name: 'Dryer extension (drop-off)', price: 2500 },
     ]);
     expect(db.prepare("SELECT value FROM settings WHERE key = 'shop.name'").get()).toEqual({
@@ -264,16 +264,16 @@ describe('up, down, up on an empty file', () => {
   it('reverts every migration and re-applies them', () => {
     const d = mkdtempSync(join(tmpdir(), 'lt-updown-'));
     const fresh = openDb(join(d, 'x.db'));
-    expect(migrateUp(fresh)).toHaveLength(12);
+    expect(migrateUp(fresh)).toHaveLength(13);
     expect(migrateUp(fresh)).toHaveLength(0);
-    expect(migrateDown(fresh, Infinity)).toHaveLength(12);
+    expect(migrateDown(fresh, Infinity)).toHaveLength(13);
     const left = fresh
       .prepare(
         `SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name <> 'schema_migrations'`,
       )
       .all();
     expect(left).toEqual([]);
-    expect(migrateUp(fresh)).toHaveLength(12);
+    expect(migrateUp(fresh)).toHaveLength(13);
     fresh.close();
     rmSync(d, { recursive: true, force: true });
   });
