@@ -115,7 +115,7 @@ describe('TRD 3.2 write rate limit: 60 per minute per user', () => {
     const staffWrite = await t.request(
       'POST',
       '/orders',
-      { customerName: 'Ana', serviceId: 13, weightG: 3000 },
+      { customerName: 'Ana', serviceId: 13 },
       staff,
     );
     expect(staffWrite.status).not.toBe(429);
@@ -136,7 +136,7 @@ describe('SEC-8 access control', () => {
     ['PATCH', '/services/13', { pricePerLoadCentavos: 1 }],
     ['PUT', '/services/13/consumables', { items: [] }],
     ['PUT', '/addons/1/consumables', { items: [] }],
-    ['PATCH', '/orders/1', { weightG: 1000 }],
+    ['PATCH', '/orders/1', { loads: 2 }],
     ['POST', '/orders/1/adjustments', { amountCentavos: -100, reason: 'x' }],
   ];
 

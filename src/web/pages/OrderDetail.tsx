@@ -18,7 +18,7 @@ import {
 } from '../components/ui';
 import { api, ApiError, errorMessage, qk, type OrderDetail, type User } from '../lib/api';
 import { can, isOwner } from '../lib/auth';
-import { dateTime, kg, orderNo, peso, qty } from '../lib/format';
+import { dateTime, orderNo, peso, qty } from '../lib/format';
 import { ErrorPage } from './ErrorPage';
 import { AdjustModal, EditOrderModal, PaymentModal } from './OrderModals';
 
@@ -175,7 +175,6 @@ export function OrderDetailPage({ user }: { user: User }) {
           <Card title="Details">
             <dl className="divide-y divide-border text-sm">
               <Row label="Service">{o.serviceName}</Row>
-              <Row label="Weight">{kg(o.weightG)}</Row>
               <Row label="Loads">
                 {o.loads} × {peso(o.pricePerLoadCentavos)}
               </Row>

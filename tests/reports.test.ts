@@ -194,7 +194,7 @@ describe('reports (API-26 to API-29)', () => {
 
     const s = (await get('/reports/sales-by-service?from=2026-12-15&to=2026-12-16')).data;
     expect(s.rows).toEqual([
-      { serviceName: 'Wash, dry, fold + soap', orders: 2, weightG: 14000, salesCentavos: 174000 },
+      { serviceName: 'Wash, dry, fold + soap', orders: 2, salesCentavos: 174000 },
     ]);
     const p = (await get('/reports/payments-by-method?from=2026-12-15&to=2026-12-16')).data;
     expect(p).toMatchObject({ cashCentavos: 50000, gcashCentavos: 20000, totalCentavos: 70000 });
@@ -253,7 +253,7 @@ describe('CSV exports (API-30, API-31)', () => {
     expect(lines).toHaveLength(7); // header + 5 rows + trailing empty
     expect(text.replace(/\r\n/g, '')).not.toContain('\n');
     expect(lines[1]).toBe(
-      `${id},2026-12-15 00:30,'=CMD|' /C calc'!A0,,"Wash, dry, fold + soap",7.000,882.00,0.00,882.00,received,`,
+      `${id},2026-12-15 00:30,'=CMD|' /C calc'!A0,,"Wash, dry, fold + soap",882.00,0.00,882.00,received,`,
     );
     expect(lines[2]).toContain('"Cruz, ""Ana"""');
     expect(lines[3]).toContain(",'+639171234567,");

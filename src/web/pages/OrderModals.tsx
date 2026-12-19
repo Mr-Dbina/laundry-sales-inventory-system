@@ -1,7 +1,7 @@
 // FLOW-3 payment, FLOW-5 adjustment, owner edit (API-21). Small centered modals (CMP-6).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { MAX_ADDON_QTY, MAX_LOADS, MAX_WEIGHT_G, MIN_WEIGHT_G } from '../../shared/pricing';
+import { addonFitsService, MAX_ADDON_QTY, MAX_LOADS } from '../../shared/pricing';
 import { Dialog } from '../components/Dialog';
 import { useToast } from '../components/Toast';
 import { Alert, Button, Field, Input, Select, SubmitButton } from '../components/ui';
@@ -16,7 +16,7 @@ import {
   type OrderSummary,
   type Service,
 } from '../lib/api';
-import { centavosInput, kgNumber, parseCentavos, parseGrams, peso } from '../lib/format';
+import { centavosInput, parseCentavos, peso } from '../lib/format';
 import { AddonQtyFields, wholeIn } from './NewOrder';
 
 const useRefreshOrder = () => {
@@ -158,12 +158,15 @@ export function PaymentModal({
 export function AdjustModal({ order, onClose }: { order: Order; onClose: () => void }) {
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
-  const [errors, setErrors] = useState<{ amount?: string; reason?: string }>({});
+  const [errors, setErrors] = useState<{ amount?: string }>({});
   const refresh = useRefreshOrder();
   const toast = useToast();
   const save = useMutation({
     mutationFn: (amountCentavos: number) =>
-      api('POST', `/orders/${order.id}/adjustments`, { amountCentavos, reason: reason.trim() }),
+      api('POST', `/orders/${order.id}/adjustments`, {
+        amountCentavos,
+        reason: reason.trim() || null,
+      }),
     onSuccess: () => {
       refresh(order.id);
       toast('Price adjusted.');
@@ -178,9 +181,8 @@ export function AdjustModal({ order, onClose }: { order: Order; onClose: () => v
     if (c === null || c === 0) errs.amount = 'Enter an amount that is not zero, like -50 or 20.';
     else if (order.totalCentavos + c < order.paidCentavos)
       errs.amount = 'This would make the total lower than the amount already paid.';
-    if (!reason.trim()) errs.reason = 'Reason is required.';
     setErrors(errs);
-    if (!errs.amount && !errs.reason) save.mutate(c!);
+    if (!errs.amount) save.mutate(c!);
   };
 
   return (
@@ -213,7 +215,7 @@ export function AdjustModal({ order, onClose }: { order: Order; onClose: () => v
             />
           )}
         </Field>
-        <Field label="Reason" error={errors.reason}>
+        <Field label="Reason (optional)">
           {(a) => (
             <Input
               {...a}
@@ -238,12 +240,10 @@ export function EditOrderModal({
   onClose: () => void;
 }) {
   const [serviceId, setServiceId] = useState(String(order.serviceId));
-  const [weight, setWeight] = useState(kgNumber(order.weightG).replace(/,/g, ''));
   const [loads, setLoads] = useState(String(order.loads));
   const [addonQty, setAddonQty] = useState<Record<string, string>>(
     Object.fromEntries(current.map((a) => [a.addonId, String(a.qty)])),
   );
-  const [error, setError] = useState<string | null>(null);
   const [loadsError, setLoadsError] = useState<string | null>(null);
   const [addonError, setAddonError] = useState<string | null>(null);
   const services = useQuery({
@@ -255,17 +255,27 @@ export function EditOrderModal({
     queryFn: () => api<Addon[]>('GET', '/addons'),
   });
   // Add-ons already on the order keep their sale price; others show today's price.
-  const addonOptions = [
+  const allAddons = [
     ...current.map((a) => ({ id: a.addonId, name: a.addonName, priceCentavos: a.priceCentavos })),
     ...(addonList.data ?? []).filter((a) => a.isActive && !current.some((c) => c.addonId === a.id)),
   ];
+  const options = (services.data ?? []).filter((s) => s.isActive || s.id === order.serviceId);
+  const soapFor = (id: string) =>
+    options.find((s) => String(s.id) === id)?.includesSoap ?? order.includesSoap;
+  const fitsFor = (id: string) => (a: { name: string }) => addonFitsService(a.name, soapFor(id));
+  const addonOptions = allAddons.filter(fitsFor(serviceId));
+  // A switch to drop-off drops add-ons it already includes, so hidden ones are never billed.
+  const changeService = (id: string) => {
+    setServiceId(id);
+    const keep = new Set(allAddons.filter(fitsFor(id)).map((a) => String(a.id)));
+    setAddonQty((v) => Object.fromEntries(Object.entries(v).filter(([k]) => keep.has(k))));
+  };
   const refresh = useRefreshOrder();
   const toast = useToast();
   const save = useMutation({
-    mutationFn: (weightG: number) =>
+    mutationFn: () =>
       api('PATCH', `/orders/${order.id}`, {
         serviceId: Number(serviceId),
-        weightG,
         loads: Number(loads),
         addons: Object.entries(addonQty)
           .filter(([, q]) => Number(q) > 0)
@@ -280,23 +290,16 @@ export function EditOrderModal({
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const g = parseGrams(weight);
-    const weightErr =
-      g === null || g < MIN_WEIGHT_G || g > MAX_WEIGHT_G || g % 10 !== 0
-        ? 'Enter a weight from 0.01 to 200 kg.'
-        : null;
     const loadsErr = wholeIn(loads, 1, MAX_LOADS) ? null : `Enter loads from 1 to ${MAX_LOADS}.`;
     const addonErr = Object.values(addonQty).some((q) => q.trim() && !wholeIn(q, 0, MAX_ADDON_QTY))
       ? `Add-on quantity must be a whole number from 0 to ${MAX_ADDON_QTY}.`
       : null;
-    setError(weightErr);
     setLoadsError(loadsErr);
     setAddonError(addonErr);
-    if (weightErr || loadsErr || addonErr || g === null) return;
-    save.mutate(g);
+    if (loadsErr || addonErr) return;
+    save.mutate();
   };
 
-  const options = (services.data ?? []).filter((s) => s.isActive || s.id === order.serviceId);
   return (
     <Dialog
       title="Edit order"
@@ -310,22 +313,12 @@ export function EditOrderModal({
         <Select
           label="Service"
           value={serviceId}
-          onChange={setServiceId}
+          onChange={changeService}
           options={options.map((s) => ({
             value: String(s.id),
             label: `${s.name} · ${peso(s.pricePerLoadCentavos)}/load`,
           }))}
         />
-        <Field label="Weight (kg)" error={error}>
-          {(a) => (
-            <Input
-              {...a}
-              inputMode="decimal"
-              value={weight}
-              onChange={(e) => setWeight(e.target.value)}
-            />
-          )}
-        </Field>
         <Field label="Loads" error={loadsError}>
           {(a) => (
             <Input

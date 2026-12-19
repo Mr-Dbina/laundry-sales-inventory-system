@@ -111,7 +111,6 @@ describe('services (API-8 to API-11)', () => {
     const order = await call('POST', '/orders', {
       customerName: 'A',
       serviceId: 13,
-      weightG: 8000,
     });
     const res = await call('PATCH', '/services/13', {
       pricePerLoadCentavos: 13000,
@@ -165,7 +164,7 @@ describe('services (API-8 to API-11)', () => {
       ).status,
     ).toBe(400);
 
-    await call('POST', '/orders', { customerName: 'A', serviceId: 13, weightG: 7000 });
+    await call('POST', '/orders', { customerName: 'A', serviceId: 13 });
     const items = (await call('GET', '/inventory-items')).body.data;
     expect(items.find((i: { id: number }) => i.id === a.id).quantityMilli).toBe(-2000);
 
@@ -191,7 +190,7 @@ describe('services (API-8 to API-11)', () => {
         .status,
     ).toBe(404);
 
-    await call('POST', '/orders', { customerName: 'A', serviceId: 13, weightG: 7000 });
+    await call('POST', '/orders', { customerName: 'A', serviceId: 13 });
     const all = (await call('GET', '/inventory-items?includeArchived=true')).body.data;
     expect(all.find((i: { id: number }) => i.id === a.id).quantityMilli).toBe(-1500);
   });
@@ -307,9 +306,9 @@ describe('inventory (API-12 to API-16)', () => {
 });
 
 describe('add-ons', () => {
-  it('lists the 5 seeded add-ons; owner edits price and active state with audit', async () => {
+  it('lists the 7 seeded add-ons (2 old dryer rows off since 0017); owner edits price and active state with audit', async () => {
     const list = await call('GET', '/addons', undefined, staff);
-    expect(list.body.data).toHaveLength(5);
+    expect(list.body.data).toHaveLength(7);
     expect(list.body.data[0]).toEqual({
       id: 1,
       name: 'Liquid detergent',

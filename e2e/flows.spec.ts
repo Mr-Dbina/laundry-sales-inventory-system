@@ -108,7 +108,8 @@ test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
   await expect(
     page.getByLabel('Price per load for Self-service: dry', { exact: true }),
   ).toHaveValue('80.00');
-  await expect(page.getByLabel('Price for Dryer extension (drop-off)')).toHaveValue('25.00');
+  await expect(page.getByLabel('Price for Dryer extension', { exact: true })).toHaveValue('25.00');
+  await expect(page.getByLabel('Price for Wash extension', { exact: true })).toHaveValue('25.00');
 
   await expect(page.getByText('Wash, dry, fold + soap')).toHaveCount(0); // old examples hidden
   await expect(page.getByRole('switch')).toHaveCount(0); // no Active switch on services
@@ -160,10 +161,11 @@ test('FLOW-2 create order: validation, live per-load preview, soap deducted', as
   await expect(
     drawer.getByText('Soap is deducted automatically for this service.', { exact: false }),
   ).toBeVisible();
-  await drawer.getByLabel('Weight (kg)').fill('250');
-  await drawer.getByRole('button', { name: 'Save order' }).click();
-  await expect(drawer.getByText('Enter a weight from 0.01 to 200 kg.')).toBeVisible();
-  await drawer.getByLabel('Weight (kg)').fill('5');
+  await expect(drawer.getByLabel('Weight (kg)')).toHaveCount(0);
+  // Drop-off already includes liquid detergent and fabcon.
+  await expect(drawer.getByLabel('Liquid detergent · ₱15.00')).toHaveCount(0);
+  await expect(drawer.getByLabel('Fabcon · ₱15.00')).toHaveCount(0);
+  await expect(drawer.getByLabel('Wash extension · ₱25.00')).toBeVisible();
   await drawer.getByLabel('Loads', { exact: true }).fill('0');
   await drawer.getByRole('button', { name: 'Save order' }).click();
   await expect(drawer.getByText('Enter loads from 1 to 50.')).toBeVisible();
@@ -189,12 +191,17 @@ test('FLOW-2 self-service order with add-ons', async ({ page }) => {
   const drawer = page.getByRole('dialog', { name: 'New order' });
   await drawer.getByLabel('Customer name').fill('Jun Cruz');
   await pick(drawer, 'Service', 'Self-service: wash + dry · ₱160.00/load');
-  await drawer.getByLabel('Weight (kg)').fill('7.5');
+  await drawer.getByLabel('Liquid detergent · ₱15.00').fill('1');
+  // Switching to drop-off hides and clears it, so it is not billed.
+  await pick(drawer, 'Service', 'Drop-off: standard wash · ₱220.00/load');
+  await expect(drawer.getByLabel('Liquid detergent · ₱15.00')).toHaveCount(0);
+  await pick(drawer, 'Service', 'Self-service: wash + dry · ₱160.00/load');
+  await expect(drawer.getByLabel('Liquid detergent · ₱15.00')).toHaveValue('');
   await drawer.getByLabel('Liquid detergent · ₱15.00').fill('1');
   await drawer.getByLabel('Fabcon · ₱15.00').fill('1');
-  await drawer.getByLabel('Dryer extension (self-service) · ₱25.00').fill('1');
+  await drawer.getByLabel('Dryer extension · ₱25.00').fill('1');
   await expect(drawer.getByTestId('price-preview')).toHaveText(
-    '1 × ₱160.00 + 1 × Liquid detergent + 1 × Fabcon + 1 × Dryer extension (self-service) = ₱215.00',
+    '1 × ₱160.00 + 1 × Liquid detergent + 1 × Fabcon + 1 × Dryer extension = ₱215.00',
   );
   await drawer.getByRole('button', { name: 'Save order' }).click();
   await expect(page).toHaveURL(/\/orders\/2$/);
@@ -229,9 +236,13 @@ test('FLOW-5 owner adjustment: below-paid blocked, discount saved, edit locked',
   await page.getByRole('button', { name: 'Adjust price' }).click();
   const dialog = page.getByRole('dialog', { name: 'Adjust price' });
   await dialog.getByRole('button', { name: 'Save adjustment' }).click();
-  await expect(dialog.getByText('Reason is required.')).toBeVisible();
+  await expect(dialog.getByText('Enter an amount that is not zero, like -50 or 20.')).toBeVisible();
   await dialog.getByLabel('Amount (₱)').fill('-400');
-  await dialog.getByLabel('Reason').fill('Fold not done');
+  await dialog.getByRole('button', { name: 'Save adjustment' }).click();
+  await expect(
+    dialog.getByText('This would make the total lower than the amount already paid.'),
+  ).toBeVisible();
+  await dialog.getByLabel('Reason (optional)').fill('Fold not done');
   await dialog.getByRole('button', { name: 'Save adjustment' }).click();
   await expect(
     dialog.getByText('This would make the total lower than the amount already paid.'),
@@ -278,7 +289,6 @@ test('FLOW-1 session expiry keeps the drawer input and returns after login', asy
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(drawer.getByRole('combobox', { name: 'Service', exact: true })).toContainText('₱');
-  await drawer.getByLabel('Weight (kg)').fill('3');
   await context.clearCookies();
   await drawer.getByRole('button', { name: 'Save order' }).click();
 
@@ -305,6 +315,7 @@ test('Dashboard, reports and staff render with data', async ({ page }) => {
   await expect(page).toHaveURL(/from=\d{4}-01-01/);
   await page.getByRole('tab', { name: 'Not paid' }).click();
   await expect(page.getByRole('row', { name: /Maria Santos/ })).toContainText('₱140.00');
+  await expect(page.getByRole('columnheader', { name: 'Age' })).toHaveCount(0);
 
   await page.goto('/staff');
   await page.getByRole('button', { name: 'Add staff' }).first().click();

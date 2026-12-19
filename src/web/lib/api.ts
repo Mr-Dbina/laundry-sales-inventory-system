@@ -95,7 +95,6 @@ export type OrderSummary = {
   customerName: string;
   phone: string | null;
   serviceName: string;
-  weightG: number;
   totalCentavos: number;
   paidCentavos: number;
   balanceCentavos: number;

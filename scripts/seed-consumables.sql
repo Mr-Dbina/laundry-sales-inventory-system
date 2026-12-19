@@ -15,7 +15,7 @@ WHERE s.name IN ('Drop-off: standard wash', 'Drop-off: superwash')
 ON CONFLICT DO NOTHING;
 
 -- Each consumable add-on deducts 0.065 pc of the item with the same name per qty.
--- Dryer extension is time only: no item, no deduction.
+-- Dryer extension and Wash extension are time only: no item, no deduction.
 INSERT INTO addon_consumables (addon_id, item_id, qty_milli)
 SELECT a.id, i.id, 65 FROM addons a JOIN inventory_items i ON lower(i.name) = lower(a.name)
 WHERE i.is_active = 1 AND lower(a.name) IN ('liquid detergent', 'fabcon', 'zonrox')

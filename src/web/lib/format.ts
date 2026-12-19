@@ -11,14 +11,6 @@ export function peso(centavos: number): string {
   return `${sign}₱${group(Math.trunc(abs / 100))}.${String(abs % 100).padStart(2, '0')}`;
 }
 
-/** 7350 → "7.35 kg". */
-export const kg = (grams: number) => `${kgNumber(grams)} kg`;
-
-/** 7350 → "7.35". */
-export function kgNumber(grams: number): string {
-  return `${group(Math.trunc(grams / 1000))}.${String(Math.floor((grams % 1000) / 10)).padStart(2, '0')}`;
-}
-
 /** Milli-units to a short decimal: 2500 → "2.5", -1000 → "-1". */
 export function qty(milli: number): string {
   const sign = milli < 0 ? '-' : '';
@@ -57,7 +49,6 @@ export function parseScaled(
 
 export const parseCentavos = (s: string, allowNegative = false) =>
   parseScaled(s, 2, { allowNegative });
-export const parseGrams = (s: string) => parseScaled(s, 3);
 export const parseMilli = (s: string, allowNegative = false) =>
   parseScaled(s, 3, { allowNegative });
 

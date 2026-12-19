@@ -242,7 +242,7 @@ function SoapTab() {
     <div className="flex flex-col gap-4">
       <p className="text-muted">
         Enter how many loads one unit covers. Default: 1 pc = 15 loads (0.065 pc each). Services
-        deduct per load; add-ons deduct per quantity sold. Dryer extension uses no stock.
+        deduct per load; add-ons deduct per quantity sold. Dryer and wash extensions use no stock.
       </p>
       <Select
         label="Service or add-on"

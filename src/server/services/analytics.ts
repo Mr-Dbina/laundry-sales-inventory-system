@@ -126,7 +126,6 @@ export const salesByService = (orm: Orm, from: string, to: string) =>
     .select({
       serviceName: orders.serviceName,
       orders: sql<number>`count(*)`,
-      weightG: sql<number>`sum(${orders.weightG})`,
       salesCentavos: sql<number>`sum(${orders.totalCentavos})`,
     })
     .from(orders)

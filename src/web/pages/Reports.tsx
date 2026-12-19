@@ -17,7 +17,7 @@ import {
   cx,
 } from '../components/ui';
 import { api, errorMessage, qk, qs, type OrderSummary } from '../lib/api';
-import { kg, manilaToday, orderNo, peso } from '../lib/format';
+import { manilaToday, orderNo, peso } from '../lib/format';
 
 const TABS = [
   ['sales', 'Sales by service'],
@@ -26,9 +26,8 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
-type SalesRow = { serviceName: string; orders: number; weightG: number; salesCentavos: number };
+type SalesRow = { serviceName: string; orders: number; salesCentavos: number };
 type Payments = { cashCentavos: number; gcashCentavos: number; totalCentavos: number };
-type UtangRow = OrderSummary & { ageDays: number };
 
 /** Monday-start week, month and year ranges in Manila dates. */
 function presets() {
@@ -88,20 +87,19 @@ export function ReportsPage() {
   });
   const utang = useQuery({
     queryKey: qk.report('utang', {}),
-    queryFn: () => api<UtangRow[]>('GET', '/reports/utang'),
+    queryFn: () => api<OrderSummary[]>('GET', '/reports/utang'),
     enabled: tab === 'utang',
   });
 
   const exportCsv = () => {
     if (tab === 'utang')
       return downloadCsv(`not-paid-${manilaToday()}.csv`, [
-        ['Order #', 'Customer', 'Phone', 'Balance (PHP)', 'Age (days)'],
+        ['Order #', 'Customer', 'Phone', 'Balance (PHP)'],
         ...(utang.data ?? []).map((o) => [
           o.id,
           o.customerName,
           o.phone ?? '',
           peso(o.balanceCentavos).replace(/[₱,]/g, ''),
-          o.ageDays,
         ]),
       ]);
     // Server CSVs (API-30/31): orders for sales, payments for payments.
@@ -200,7 +198,6 @@ export function ReportsPage() {
               columns={[
                 { header: 'Service', primary: true, cell: (r) => r.serviceName },
                 { header: 'Orders', align: 'right', cell: (r) => r.orders },
-                { header: 'Weight', align: 'right', cell: (r) => kg(r.weightG) },
                 { header: 'Sales', align: 'right', cell: (r) => peso(r.salesCentavos) },
               ]}
             />
@@ -247,11 +244,6 @@ export function ReportsPage() {
                 ),
               },
               { header: 'Balance', align: 'right', cell: (o) => peso(o.balanceCentavos) },
-              {
-                header: 'Age',
-                align: 'right',
-                cell: (o) => `${o.ageDays} ${o.ageDays === 1 ? 'day' : 'days'}`,
-              },
             ]}
           />
         )}

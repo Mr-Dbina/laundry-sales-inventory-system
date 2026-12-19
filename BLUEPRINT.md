@@ -34,6 +34,7 @@ Offline-first laundry shop sales tracker. This file is the brain of the app: pro
 | A9c | Resolved (2026-12-19) | Supersedes A9b's amount: soap use is 65 milli (0.065 pc, 65 mL of a 1,000 mL pc) per load or add-on, so 1 pc ≈ 15.38 → "1 pc · ~15 loads". MIG-16 moves the 67 default mappings to 65 (owner edits kept) and sets the 3 soaps stuck at exactly 10 pcs (adjusted up after MIG-15 had already made 10 L = 1 pc) back to 1 pc with a -9 pcs ledger adjustment. Settings: 15 loads per unit saves as 65. Sidebar footer: mode toggle, Sign out, then `owner` / `staff:<name>` | 1, 4 | — |
 | A24 | Resolved (2026-12-19) | Owner UI simplification: inventory units are only kg, L or pcs (normalized server-side); low-stock threshold is a whole number; restock/adjust have no note field (adjust stores "manual adjustment"); deleting an item or a staff account is a soft delete (item: `is_active = 0` and its soap mappings removed; staff: `deleted_at` set, username renamed `name#id` so it can be reused, owner protected). UI says "Not paid" for utang; API paths keep `utang`. Settings tabs: Services (active only), Soap mapping, Backup; theme is a sidebar light/dark toggle; the sidebar no longer collapses | 1, 2, 3 | — |
 | A25 | Resolved (2026-12-19) | Owner UI fixes: the custom Select shows its label above the box like other fields; Orders has no From/To date filter (Reports keeps its range); New order has no Note field (API still accepts `note`); Settings > Services has no Active switch. Both Drop-off services had been switched off with that switch and vanished from New order; MIG-15 turns the 7 shop services back on and re-converts soaps re-created in litres to pcs (10 L = 1 pc) | 1, 2, 4 | — |
+| A26 | Resolved (2026-12-19) | Owner order simplification: Weight (kg) is gone from New order, Edit order, Order detail, Orders, Reports and the orders CSV; the API no longer takes or returns `weightG`, and the server stores `weight_g` = loads × 8 kg (capped at 200 kg by its CHECK). Adjust price Reason is optional (blank saves "No reason given"). Reports > Not paid has no Age column (table or CSV). One Dryer extension (₱25) replaces the self-service and drop-off rows, plus a Wash extension (₱25); neither deducts stock (MIG-17 deactivates the old rows). Drop-off services (`includes_soap`) hide and reject the Liquid detergent and Fabcon add-ons; switching service clears hidden add-on quantities | 1, 2, 3, 4 | — |
 | A10 | Assumption | Staff permission keys: create order, update status, record payment, view inventory, manage inventory, view analytics. Defaults: first four on, last two off | 1, 2, 4 | Access too wide or too narrow; owner can toggle |
 | A11 | Constraint | Sale date = order creation date; cash collected = payment date; they are reported separately | 1, 2, 4 | Mixing them would distort the graph |
 | A12 | Constraint | No cancellation, void, or refund. Owner-only price adjustments and owner-only edits of unpaid orders | 1, 2, 4 | Money corrections need another mechanism |
@@ -2069,7 +2070,7 @@ CREATE TABLE service_consumables (
 ```
 
 ### TBL-5b: addon_consumables (MIG-12)
-- **Purpose:** stock one add-on uses per quantity sold; a sale deducts `qty_milli × addon qty` from the item. Dryer extension has no row (time only).
+- **Purpose:** stock one add-on uses per quantity sold; a sale deducts `qty_milli × addon qty` from the item. Dryer extension and Wash extension have no row (time only).
 - **Related:** A9, FR-6. API: `PUT /api/v1/addons/:id/consumables` (owner, same body as API-11); `GET /addons` returns `consumables`.
 - **Rows:** a few. **Delete:** hard within a mapping replacement; CASCADE with the add-on.
 
@@ -2455,8 +2456,10 @@ Enforcement is application-level: session middleware resolves the user; permissi
 | Liquid detergent | 1500 |
 | Fabcon | 1500 |
 | Zonrox | 1500 |
-| Dryer extension (self-service) | 2500 (MIG-13; was 3500) |
-| Dryer extension (drop-off) | 2500 |
+| Dryer extension (self-service) | 2500 (MIG-13; was 3500); inactive since MIG-17 |
+| Dryer extension (drop-off) | 2500; inactive since MIG-17 |
+| Dryer extension | 2500 (MIG-17; both service types, no stock) |
+| Wash extension | 2500 (MIG-17; no stock) |
 
 Original example services (MIG-8/MIG-9, now inactive):
 

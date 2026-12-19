@@ -1,8 +1,10 @@
 import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import {
+  addonFitsService,
   basePriceCentavos,
   canTransition,
   chargedWeightG,
+  loadWeightG,
   paymentState,
   type OrderStatus,
   type PaymentState,
@@ -33,7 +35,6 @@ export function toOrderSummary(o: OrderRow) {
     customerName: o.customerName,
     phone: o.customerPhone,
     serviceName: o.serviceName,
-    weightG: o.weightG,
     totalCentavos: o.totalCentavos,
     paidCentavos: o.paidCentavos,
     balanceCentavos: o.totalCentavos - o.paidCentavos,
@@ -89,6 +90,17 @@ function resolveAddons(orm: Orm, input: AddonInput[], kept: AddonLine[] = []): A
   });
 }
 
+function checkAddonsFit(lines: AddonLine[], includesSoap: boolean) {
+  const bad = lines.find((l) => !addonFitsService(l.addonName, includesSoap));
+  if (bad)
+    throw new AppError(
+      'VALIDATION_ERROR',
+      400,
+      `${bad.addonName} is already included in drop-off.`,
+      [{ addonId: bad.addonId }],
+    );
+}
+
 const addonsOf = (orm: Orm, orderId: number): AddonLine[] =>
   orm
     .select({
@@ -122,7 +134,6 @@ export type CreateOrderInput = {
   customerName: string;
   customerPhone?: string | null;
   serviceId: number;
-  weightG: number;
   loads?: number;
   addons?: AddonInput[];
   note?: string | null;
@@ -147,6 +158,8 @@ export function createOrder(orm: Orm, actorId: number, input: CreateOrderInput) 
     const service = getActiveService(t, input.serviceId);
     const loads = input.loads ?? 1;
     const lines = resolveAddons(t, input.addons ?? []);
+    checkAddonsFit(lines, service.includesSoap);
+    const weightG = loadWeightG(loads);
     const base = basePriceCentavos(service.pricePerLoadCentavos, loads, lines);
     const now = new Date().toISOString();
     const order = t
@@ -158,8 +171,8 @@ export function createOrder(orm: Orm, actorId: number, input: CreateOrderInput) 
         serviceId: service.id,
         serviceName: service.name,
         includesSoap: service.includesSoap,
-        weightG: input.weightG,
-        chargedWeightG: chargedWeightG(input.weightG),
+        weightG,
+        chargedWeightG: chargedWeightG(weightG),
         pricePerLoadCentavos: service.pricePerLoadCentavos,
         loads,
         baseCentavos: base,
@@ -211,7 +224,6 @@ export function createOrder(orm: Orm, actorId: number, input: CreateOrderInput) 
     }
     writeAudit(t, actorId, 'order.created', 'order', order.id, {
       serviceId: service.id,
-      weightG: order.weightG,
       loads,
       addons: lines.map(({ addonId, qty }) => ({ addonId, qty })),
       totalCentavos: order.totalCentavos,
@@ -359,13 +371,13 @@ export function changeStatus(orm: Orm, actorId: number, id: number, to: OrderSta
   });
 }
 
-/** API-21: owner fixes service, weight, loads or add-ons while nothing is paid (FR-11). Stock movements from
+/** API-21: owner fixes service, loads or add-ons while nothing is paid (FR-11). Stock movements from
  *  the original sale are left as-is; corrections go through inventory adjustments. */
 export function editOrder(
   orm: Orm,
   actorId: number,
   id: number,
-  input: { serviceId?: number; weightG?: number; loads?: number; addons?: AddonInput[] },
+  input: { serviceId?: number; loads?: number; addons?: AddonInput[] },
 ) {
   return orm.transaction((tx) => {
     const t = tx as Orm;
@@ -381,10 +393,11 @@ export function editOrder(
         ? getActiveService(t, input.serviceId)
         : null;
     const price = service?.pricePerLoadCentavos ?? before.pricePerLoadCentavos;
-    const weightG = input.weightG ?? before.weightG;
     const loads = input.loads ?? before.loads;
+    const weightG = loadWeightG(loads);
     const oldLines = addonsOf(t, id);
     const lines = input.addons ? resolveAddons(t, input.addons, oldLines) : oldLines;
+    checkAddonsFit(lines, service?.includesSoap ?? before.includesSoap);
     const base = basePriceCentavos(price, loads, lines);
     const total = base + sumAdjustments(t, id);
     if (total < 0)
@@ -413,14 +426,7 @@ export function editOrder(
       .returning()
       .get();
     if (input.addons) saveAddons(t, id, lines);
-    const fields = [
-      'serviceId',
-      'serviceName',
-      'weightG',
-      'loads',
-      'baseCentavos',
-      'totalCentavos',
-    ] as const;
+    const fields = ['serviceId', 'serviceName', 'loads', 'baseCentavos', 'totalCentavos'] as const;
     writeAudit(t, actorId, 'order.edited', 'order', id, {
       old: { ...Object.fromEntries(fields.map((f) => [f, before[f]])), addons: oldLines },
       new: { ...Object.fromEntries(fields.map((f) => [f, after![f]])), addons: lines },

@@ -147,13 +147,19 @@ describe('migrations', () => {
       n: 12,
     });
     expect(
-      db.prepare('SELECT name, price_centavos AS price FROM addons ORDER BY sort_order').all(),
+      db
+        .prepare(
+          'SELECT name, price_centavos AS price, is_active AS active FROM addons ORDER BY sort_order, id',
+        )
+        .all(),
     ).toEqual([
-      { name: 'Liquid detergent', price: 1500 },
-      { name: 'Fabcon', price: 1500 },
-      { name: 'Zonrox', price: 1500 },
-      { name: 'Dryer extension (self-service)', price: 2500 }, // MIG-13
-      { name: 'Dryer extension (drop-off)', price: 2500 },
+      { name: 'Liquid detergent', price: 1500, active: 1 },
+      { name: 'Fabcon', price: 1500, active: 1 },
+      { name: 'Zonrox', price: 1500, active: 1 },
+      { name: 'Dryer extension (self-service)', price: 2500, active: 0 }, // MIG-13, off in 0017
+      { name: 'Dryer extension', price: 2500, active: 1 }, // 0017
+      { name: 'Dryer extension (drop-off)', price: 2500, active: 0 },
+      { name: 'Wash extension', price: 2500, active: 1 }, // 0017
     ]);
     expect(db.prepare("SELECT value FROM settings WHERE key = 'shop.name'").get()).toEqual({
       value: 'My Laundry Shop',
@@ -264,16 +270,16 @@ describe('up, down, up on an empty file', () => {
   it('reverts every migration and re-applies them', () => {
     const d = mkdtempSync(join(tmpdir(), 'lt-updown-'));
     const fresh = openDb(join(d, 'x.db'));
-    expect(migrateUp(fresh)).toHaveLength(16);
+    expect(migrateUp(fresh)).toHaveLength(17);
     expect(migrateUp(fresh)).toHaveLength(0);
-    expect(migrateDown(fresh, Infinity)).toHaveLength(16);
+    expect(migrateDown(fresh, Infinity)).toHaveLength(17);
     const left = fresh
       .prepare(
         `SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name <> 'schema_migrations'`,
       )
       .all();
     expect(left).toEqual([]);
-    expect(migrateUp(fresh)).toHaveLength(16);
+    expect(migrateUp(fresh)).toHaveLength(17);
     fresh.close();
     rmSync(d, { recursive: true, force: true });
   });

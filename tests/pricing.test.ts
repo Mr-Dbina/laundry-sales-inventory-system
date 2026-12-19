@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addonFitsService,
   basePriceCentavos,
   canTransition,
   chargedWeightG,
+  loadWeightG,
   paymentState,
 } from '../src/shared/pricing';
 import { manilaDayStartUtc, manilaNextDayStartUtc } from '../src/server/lib/time';
@@ -25,6 +27,21 @@ describe('pricing (FR-4)', () => {
   it('keeps the legacy charged weight (7 kg minimum)', () => {
     expect(chargedWeightG(10)).toBe(7000);
     expect(chargedWeightG(7350)).toBe(7350);
+  });
+
+  it('stores 8 kg per load, capped at the 200 kg column limit', () => {
+    expect(loadWeightG(1)).toBe(8000);
+    expect(loadWeightG(25)).toBe(200_000);
+    expect(loadWeightG(50)).toBe(200_000);
+  });
+
+  it('drop-off hides liquid detergent and fabcon; self-service shows every add-on', () => {
+    for (const name of ['Liquid detergent', 'fabcon ']) {
+      expect(addonFitsService(name, true)).toBe(false);
+      expect(addonFitsService(name, false)).toBe(true);
+    }
+    for (const name of ['Zonrox', 'Dryer extension', 'Wash extension'])
+      expect(addonFitsService(name, true)).toBe(true);
   });
 
   it('derives payment state', () => {

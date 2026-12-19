@@ -1,12 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import {
-  MAX_ADDON_QTY,
-  MAX_LOADS,
-  MAX_WEIGHT_G,
-  MIN_WEIGHT_G,
-  ORDER_STATUSES,
-} from '../../shared/pricing.js';
+import { MAX_ADDON_QTY, MAX_LOADS, ORDER_STATUSES } from '../../shared/pricing.js';
 import type { Orm } from '../db/orm.js';
 import { requireAuth, requireOwner, requirePermission } from '../middleware/auth.js';
 import { parseBody, parseValue } from '../middleware/validate.js';
@@ -21,11 +15,6 @@ import {
 import { recordPayment } from '../services/payments.js';
 import type { AppEnv } from '../types.js';
 
-const weightG = z
-  .number()
-  .int()
-  .min(MIN_WEIGHT_G, 'Weight must be at least 0.01 kg.')
-  .max(MAX_WEIGHT_G, 'Weight must be at most 200 kg.');
 const loads = z
   .number()
   .int()
@@ -53,7 +42,6 @@ const createSchema = z.object({
   customerName: z.string().trim().min(1, 'Customer name is required.').max(80),
   customerPhone: optionalText(20),
   serviceId: z.number().int().positive(),
-  weightG,
   loads: loads.default(1),
   addons: addons.default([]),
   note: optionalText(300),
@@ -81,7 +69,6 @@ const statusSchema = z.object({ status: z.enum(ORDER_STATUSES) });
 const editSchema = z
   .object({
     serviceId: z.number().int().positive().optional(),
-    weightG: weightG.optional(),
     loads: loads.optional(),
     addons: addons.optional(),
   })
@@ -95,7 +82,13 @@ const adjustmentSchema = z.object({
     .min(-MAX_MONEY)
     .max(MAX_MONEY)
     .refine((v) => v !== 0, 'Amount cannot be zero.'),
-  reason: z.string().trim().min(1, 'Reason is required.').max(200),
+  // Optional (owner, 2026-12-19); the DB requires 1 to 200 chars, so default it.
+  reason: z
+    .string()
+    .trim()
+    .max(200)
+    .nullish()
+    .transform((v) => v || 'No reason given'),
 });
 
 const paymentSchema = z.object({

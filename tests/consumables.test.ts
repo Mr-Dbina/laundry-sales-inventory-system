@@ -20,7 +20,7 @@ beforeEach(async () => {
 afterEach(() => t.cleanup());
 
 // Services 13/14 = drop-off standard/superwash, 15 = self-service wash.
-// Add-ons 1 Liquid detergent, 2 Fabcon, 3 Zonrox, 5 Dryer extension (drop-off).
+// Add-ons 1 Liquid detergent, 2 Fabcon, 3 Zonrox, 6 Dryer extension, 7 Wash extension (0017).
 const order = async (over: Record<string, unknown>) => {
   const res = await t.request(
     'POST',
@@ -28,7 +28,6 @@ const order = async (over: Record<string, unknown>) => {
     {
       customerName: 'Ana',
       serviceId: 13,
-      weightG: 7000,
       loads: 1,
       clientRequestId: randomUUID(),
       ...over,
@@ -85,7 +84,7 @@ describe('seed-consumables.sql', () => {
 
 describe('migration 0014 (litres to pcs)', () => {
   it('converts seeded soap stock at 10 L per pc and 1:10 mappings to 67 (65 after 0016)', () => {
-    migrateDown(t.db, 3); // 0016, 0015, then 0014
+    migrateDown(t.db, 4); // 0017, 0016, 0015, then 0014
     const units = () =>
       t.db
         .prepare(`SELECT DISTINCT unit, low_stock_threshold_milli AS th FROM inventory_items`)
@@ -93,7 +92,7 @@ describe('migration 0014 (litres to pcs)', () => {
     expect(units()).toEqual([{ unit: 'L', th: 2000 }]);
     t.db.exec(`UPDATE inventory_items SET quantity_milli = 25000`); // 25 L each
     t.db.exec(`UPDATE service_consumables SET qty_milli = 250 WHERE service_id = 13`); // owner edit
-    expect(migrateUp(t.db)).toHaveLength(3);
+    expect(migrateUp(t.db)).toHaveLength(4);
     expect(units()).toEqual([{ unit: 'pcs', th: 2000 }]);
     expect(stock()).toEqual({ 'Liquid detergent': 2500, Fabcon: 2500, Zonrox: 2500 });
     expect(
@@ -111,10 +110,14 @@ describe('migration 0014 (litres to pcs)', () => {
 
 describe('migration 0015 (shop services on, litre soaps to pcs)', () => {
   it('re-enables switched-off shop services and converts soaps re-created in litres', () => {
-    migrateDown(t.db, 2);
+    migrateDown(t.db, 3);
     t.db.exec(`UPDATE services SET is_active = 0 WHERE name LIKE 'Drop-off:%'`);
     t.db.exec(`UPDATE inventory_items SET unit = 'L', quantity_milli = 10000`); // 10 L each
-    expect(migrateUp(t.db)).toEqual(['0015_reactivate_shop_services', '0016_soap_65_milli']);
+    expect(migrateUp(t.db)).toEqual([
+      '0015_reactivate_shop_services',
+      '0016_soap_65_milli',
+      '0017_single_dryer_wash_extension',
+    ]);
     const on = t.db
       .prepare(`SELECT name FROM services WHERE is_active = 1 ORDER BY sort_order`)
       .all()
@@ -134,7 +137,7 @@ describe('migration 0015 (shop services on, litre soaps to pcs)', () => {
 
 describe('migration 0016 (65 milli, 10 pcs back to 1 pc)', () => {
   it('moves the 67 default to 65, keeps owner edits, sets exact 10 pcs to 1 pc, and reverts', () => {
-    migrateDown(t.db, 1);
+    migrateDown(t.db, 2); // 0017, then 0016
     t.db.exec(`UPDATE service_consumables SET qty_milli = 250 WHERE service_id = 13`); // owner edit
     t.db.exec(`UPDATE inventory_items SET quantity_milli = 10000 WHERE name <> 'Zonrox'`);
     t.db.exec(`UPDATE inventory_items SET quantity_milli = 4000 WHERE name = 'Zonrox'`); // real stock
@@ -147,7 +150,7 @@ describe('migration 0016 (65 milli, 10 pcs back to 1 pc)', () => {
         .map((r) => (r as { q: number }).q)
         .sort();
     expect(maps()).toEqual([250, 250, 67, 67, 67, 67, 67]);
-    expect(migrateUp(t.db)).toEqual(['0016_soap_65_milli']);
+    expect(migrateUp(t.db)).toEqual(['0016_soap_65_milli', '0017_single_dryer_wash_extension']);
     expect(maps()).toEqual([250, 250, 65, 65, 65, 65, 65]);
     expect(stock()).toEqual({ 'Liquid detergent': 1000, Fabcon: 1000, Zonrox: 4000 });
     expect(
@@ -160,7 +163,7 @@ describe('migration 0016 (65 milli, 10 pcs back to 1 pc)', () => {
       { reason: 'adjustment', d: -9000 },
       { reason: 'adjustment', d: -9000 },
     ]);
-    migrateDown(t.db, 1);
+    migrateDown(t.db, 2);
     expect(stock()).toEqual({ 'Liquid detergent': 10000, Fabcon: 10000, Zonrox: 4000 });
     expect(maps()).toEqual([250, 250, 67, 67, 67, 67, 67]);
   });
@@ -185,20 +188,29 @@ describe('POST /orders deducts per load and per add-on', () => {
     ]);
   });
 
-  it('Zonrox qty 2 deducts 2 × 0.065 pc; dryer extension deducts nothing', async () => {
+  it('Zonrox qty 2 deducts 2 × 0.065 pc; dryer and wash extension deduct nothing', async () => {
     await order({ serviceId: 15, addons: [{ addonId: 3, qty: 2 }] });
     expect(stock()).toEqual({ 'Liquid detergent': 0, Fabcon: 0, Zonrox: -130 });
-    await order({ serviceId: 15, addons: [{ addonId: 5, qty: 3 }] });
+    await order({
+      serviceId: 15,
+      addons: [
+        { addonId: 6, qty: 3 },
+        { addonId: 7, qty: 1 },
+      ],
+    });
     expect(stock()).toEqual({ 'Liquid detergent': 0, Fabcon: 0, Zonrox: -130 });
   });
 
   it('service and add-on use of the same item merge into one movement', async () => {
-    const id = await order({ loads: 2, addons: [{ addonId: 1, qty: 1 }] });
-    expect(stock()['Liquid detergent']).toBe(-195);
+    t.db.exec(
+      `INSERT INTO service_consumables (service_id, item_id, qty_milli) VALUES (13, ${itemId('Zonrox')}, 65)`,
+    );
+    const id = await order({ loads: 2, addons: [{ addonId: 3, qty: 1 }] });
+    expect(stock().Zonrox).toBe(-195);
     expect(
       t.db
         .prepare(`SELECT count(*) AS n FROM inventory_movements WHERE order_id = ? AND item_id = ?`)
-        .get(id, itemId('Liquid detergent')),
+        .get(id, itemId('Zonrox')),
     ).toEqual({ n: 1 });
   });
 

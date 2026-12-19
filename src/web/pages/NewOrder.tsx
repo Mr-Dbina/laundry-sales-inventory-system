@@ -4,11 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  addonFitsService,
   basePriceCentavos,
   MAX_ADDON_QTY,
   MAX_LOADS,
-  MAX_WEIGHT_G,
-  MIN_WEIGHT_G,
 } from '../../shared/pricing';
 import { Dialog } from '../components/Dialog';
 import { useToast } from '../components/Toast';
@@ -24,13 +23,12 @@ import {
   type User,
 } from '../lib/api';
 import { can } from '../lib/auth';
-import { parseGrams, peso } from '../lib/format';
+import { peso } from '../lib/format';
 
 type Draft = {
   name: string;
   phone: string;
   serviceId: string;
-  weight: string;
   loads: string;
   addons: Record<string, string>; // add-on id → qty as typed
   requestId: string;
@@ -39,7 +37,6 @@ const blank = (): Draft => ({
   name: '',
   phone: '',
   serviceId: '',
-  weight: '',
   loads: '1',
   addons: {},
   requestId: crypto.randomUUID(),
@@ -70,7 +67,7 @@ export function NewOrderHost({ user }: { user: User }) {
   return <NewOrderDrawer onClose={close} />;
 }
 
-type Errors = Partial<Record<'name' | 'serviceId' | 'weight' | 'loads' | 'addons', string>>;
+type Errors = Partial<Record<'name' | 'serviceId' | 'loads' | 'addons', string>>;
 
 export const wholeIn = (s: string, min: number, max: number) =>
   /^\d+$/.test(s.trim()) && Number(s) >= min && Number(s) <= max;
@@ -79,9 +76,6 @@ function validate(d: Draft): Errors {
   const e: Errors = {};
   if (!d.name.trim()) e.name = 'Customer name is required.';
   if (!d.serviceId) e.serviceId = 'Choose a service.';
-  const g = parseGrams(d.weight);
-  if (g === null || g < MIN_WEIGHT_G || g > MAX_WEIGHT_G || g % 10 !== 0)
-    e.weight = 'Enter a weight from 0.01 to 200 kg.';
   if (!wholeIn(d.loads, 1, MAX_LOADS)) e.loads = `Enter loads from 1 to ${MAX_LOADS}.`;
   if (Object.values(d.addons).some((q) => q.trim() && !wholeIn(q, 0, MAX_ADDON_QTY)))
     e.addons = `Add-on quantity must be a whole number from 0 to ${MAX_ADDON_QTY}.`;
@@ -103,9 +97,12 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
     queryFn: () => api<Addon[]>('GET', '/addons'),
   });
   const active = services.data?.filter((s) => s.isActive) ?? [];
-  const activeAddons = addonList.data?.filter((a) => a.isActive) ?? [];
+  const allAddons = addonList.data?.filter((a) => a.isActive) ?? [];
   const service = active.find((s) => String(s.id) === d.serviceId);
-  const grams = parseGrams(d.weight);
+  // No service yet: show every add-on; drop-off hides the ones it already includes.
+  const activeAddons = allAddons.filter(
+    (a) => !service || addonFitsService(a.name, service.includesSoap),
+  );
   const loads = wholeIn(d.loads, 1, MAX_LOADS) ? Number(d.loads) : null;
   const chosen = activeAddons
     .map((a) => ({ ...a, qty: Number(d.addons[a.id] || 0) }))
@@ -126,13 +123,22 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
     if (errors[k as keyof Errors]) setErrors((e) => ({ ...e, [k]: undefined }));
   };
 
+  // A service switch drops add-on quantities the new service hides, so they are never billed.
+  const changeService = (id: string) => {
+    const soap = active.find((s) => String(s.id) === id)?.includesSoap ?? false;
+    const keep = new Set(
+      allAddons.filter((a) => addonFitsService(a.name, soap)).map((a) => String(a.id)),
+    );
+    const addons = Object.fromEntries(Object.entries(d.addons).filter(([k]) => keep.has(k)));
+    update({ ...d, serviceId: id, addons }, 'serviceId');
+  };
+
   const save = useMutation({
     mutationFn: () =>
       api<Order>('POST', '/orders', {
         customerName: d.name.trim(),
         customerPhone: d.phone.trim() || null,
         serviceId: Number(d.serviceId),
-        weightG: grams,
         loads,
         addons: chosen.map((a) => ({ addonId: a.id, qty: a.qty })),
         clientRequestId: d.requestId,
@@ -160,9 +166,7 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     const errs = validate(d);
     setErrors(errs);
-    const first = (['name', 'serviceId', 'weight', 'loads', 'addons'] as const).find(
-      (k) => errs[k],
-    );
+    const first = (['name', 'serviceId', 'loads', 'addons'] as const).find((k) => errs[k]);
     if (first) {
       document.getElementById(`no-${first}`)?.focus();
       return;
@@ -171,8 +175,7 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
   };
 
   const cancel = () => {
-    const filled =
-      d.name || d.phone || d.serviceId || d.weight || Object.values(d.addons).some(Boolean);
+    const filled = d.name || d.phone || d.serviceId || Object.values(d.addons).some(Boolean);
     if (filled && !window.confirm('Discard this order?')) return;
     clearDraft();
     onClose();
@@ -249,25 +252,13 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
             `${peso(service.pricePerLoadCentavos)} per load${service.includesSoap ? '. Soap is deducted automatically for this service.' : ''}`
           }
           value={d.serviceId}
-          onChange={set('serviceId')}
+          onChange={changeService}
           placeholder={services.isPending ? 'Loading…' : 'Choose a service'}
           options={active.map((s) => ({
             value: String(s.id),
             label: `${s.name} · ${peso(s.pricePerLoadCentavos)}/load`,
           }))}
         />
-        <Field id="no-weight" label="Weight (kg)" error={errors.weight}>
-          {(a) => (
-            <Input
-              {...a}
-              inputMode="decimal"
-              placeholder="0.00"
-              value={d.weight}
-              onChange={(e) => set('weight')(e.target.value)}
-              onBlur={() => d.weight && setErrors((x) => ({ ...x, weight: validate(d).weight }))}
-            />
-          )}
-        </Field>
         <Field id="no-loads" label="Loads" error={errors.loads}>
           {(a) => (
             <Input

@@ -22,7 +22,7 @@ import {
 } from '../components/ui';
 import { api, errorMessage, qk, qs, type OrderSummary, type Page, type User } from '../lib/api';
 import { can } from '../lib/auth';
-import { kg, orderNo, peso, shortDate } from '../lib/format';
+import { orderNo, peso, shortDate } from '../lib/format';
 import { useOpenNewOrder } from './NewOrder';
 import { PaymentModal } from './OrderModals';
 
@@ -160,7 +160,6 @@ export function OrdersPage({ user }: { user: User }) {
                 ),
               },
               { header: 'Service', cell: (o) => o.serviceName },
-              { header: 'Weight', align: 'right', cell: (o) => kg(o.weightG) },
               { header: 'Total', align: 'right', cell: (o) => peso(o.totalCentavos) },
               {
                 header: 'Balance',
