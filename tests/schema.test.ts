@@ -9,9 +9,11 @@ import { migrateDown, migrateUp } from '../src/server/db/migrate';
 import * as schema from '../src/server/db/schema';
 
 const TABLES = [
+  'addons',
   'audit_log',
   'inventory_items',
   'inventory_movements',
+  'order_addons',
   'order_adjustments',
   'orders',
   'payments',
@@ -34,6 +36,7 @@ const INDEXES = [
   'idx_payments_paid_at',
   'idx_sessions_expires_at',
   'idx_sessions_user_id',
+  'uq_addons_name',
   'uq_inventory_items_active_name',
   'uq_services_name',
   'uq_users_username',
@@ -53,6 +56,8 @@ const FKS: [string, string, string, string][] = [
   ['inventory_movements', 'order_id', 'orders', 'SET NULL'],
   ['inventory_movements', 'created_by', 'users', 'RESTRICT'],
   ['audit_log', 'actor_id', 'users', 'RESTRICT'],
+  ['order_addons', 'order_id', 'orders', 'RESTRICT'],
+  ['order_addons', 'addon_id', 'addons', 'RESTRICT'],
 ];
 
 const NOW = '2026-12-14T02:00:00.000Z';
@@ -85,7 +90,7 @@ afterAll(() => {
 });
 
 describe('migrations', () => {
-  it('create all 11 tables and 15 named indexes', () => {
+  it('create all 13 tables and 16 named indexes', () => {
     expect(names('table')).toEqual(TABLES);
     expect(names('index')).toEqual(INDEXES);
   });
@@ -118,32 +123,38 @@ describe('migrations', () => {
     }
   });
 
-  it('seed 7 services and default settings, repeatably', () => {
-    db.exec(readFileSync('drizzle/0008_seed_services_settings.up.sql', 'utf8'));
-    const services = db
-      .prepare('SELECT name, rate_centavos_per_kg AS rate FROM services ORDER BY sort_order')
+  it('seed the shop prices per load and add-ons, repeatably; example services inactive', () => {
+    db.exec(readFileSync('drizzle/0011_seed_shop_prices.up.sql', 'utf8'));
+    const active = db
+      .prepare(
+        `SELECT name, includes_soap AS soap, price_centavos_per_load AS price FROM services
+         WHERE is_active = 1 ORDER BY sort_order`,
+      )
       .all();
-    expect(services).toHaveLength(12); // 7 from 0008 + 5 self-service from 0009
-    expect(services[0]).toEqual({ name: 'Wash, dry, fold + soap', rate: 12000 });
+    expect(active).toEqual([
+      { name: 'Drop-off: standard wash', soap: 1, price: 22000 },
+      { name: 'Drop-off: superwash', soap: 1, price: 23500 },
+      { name: 'Self-service: wash', soap: 0, price: 8000 },
+      { name: 'Self-service: wash + dry', soap: 0, price: 16000 },
+      { name: 'Self-service: superwash', soap: 0, price: 9500 },
+      { name: 'Self-service: superwash + dry', soap: 0, price: 17500 },
+      { name: 'Self-service: dry', soap: 0, price: 8000 },
+    ]);
+    expect(db.prepare('SELECT count(*) AS n FROM services WHERE is_active = 0').get()).toEqual({
+      n: 12,
+    });
+    expect(
+      db.prepare('SELECT name, price_centavos AS price FROM addons ORDER BY sort_order').all(),
+    ).toEqual([
+      { name: 'Liquid detergent', price: 1500 },
+      { name: 'Fabcon', price: 1500 },
+      { name: 'Zonrox', price: 1500 },
+      { name: 'Dryer extension (self-service)', price: 3500 },
+      { name: 'Dryer extension (drop-off)', price: 2500 },
+    ]);
     expect(db.prepare("SELECT value FROM settings WHERE key = 'shop.name'").get()).toEqual({
       value: 'My Laundry Shop',
     });
-  });
-
-  it('seed 5 self-service services, repeatably, soap only on SS1 and SS3', () => {
-    db.exec(readFileSync('drizzle/0009_seed_self_service.up.sql', 'utf8'));
-    const rows = db
-      .prepare(
-        "SELECT name, includes_soap AS soap, rate_centavos_per_kg AS rate FROM services WHERE name LIKE 'Self-service:%' ORDER BY sort_order",
-      )
-      .all();
-    expect(rows).toEqual([
-      { name: 'Self-service: wash, dry + soap', soap: 1, rate: 9000 },
-      { name: 'Self-service: wash, dry (no soap)', soap: 0, rate: 8000 },
-      { name: 'Self-service: wash + soap', soap: 1, rate: 6000 },
-      { name: 'Self-service: wash only (no soap)', soap: 0, rate: 5000 },
-      { name: 'Self-service: dry only', soap: 0, rate: 4000 },
-    ]);
   });
 });
 
@@ -155,7 +166,7 @@ describe('constraints', () => {
       service_name: 'Wash, dry, fold + soap',
       weight_g: 7350,
       charged_weight_g: 7350,
-      rate_centavos_per_kg: 12000,
+      price_centavos_per_load: 12000,
       base_centavos: 88200,
       total_centavos: 88200,
       paid_centavos: 0,
@@ -182,6 +193,7 @@ describe('constraints', () => {
     ['claimed_at while not claimed', { claimed_at: NOW }, /ck_orders_claimed_at/],
     ['negative weight', { weight_g: -5 }, /CHECK constraint failed/],
     ['charged below 7 kg', { charged_weight_g: 6999 }, /CHECK constraint failed/],
+    ['zero loads', { loads: 0 }, /CHECK constraint failed/],
     ['unknown status', { status: 'void' }, /CHECK constraint failed/],
     ['unknown service', { service_id: 999 }, /FOREIGN KEY constraint failed/],
   ])('reject an order with %s', (_, over, err) => {
@@ -249,16 +261,16 @@ describe('up, down, up on an empty file', () => {
   it('reverts every migration and re-applies them', () => {
     const d = mkdtempSync(join(tmpdir(), 'lt-updown-'));
     const fresh = openDb(join(d, 'x.db'));
-    expect(migrateUp(fresh)).toHaveLength(9);
+    expect(migrateUp(fresh)).toHaveLength(11);
     expect(migrateUp(fresh)).toHaveLength(0);
-    expect(migrateDown(fresh, Infinity)).toHaveLength(9);
+    expect(migrateDown(fresh, Infinity)).toHaveLength(11);
     const left = fresh
       .prepare(
         `SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name <> 'schema_migrations'`,
       )
       .all();
     expect(left).toEqual([]);
-    expect(migrateUp(fresh)).toHaveLength(9);
+    expect(migrateUp(fresh)).toHaveLength(11);
     fresh.close();
     rmSync(d, { recursive: true, force: true });
   });

@@ -1,7 +1,7 @@
 // FLOW-3 payment, FLOW-5 adjustment, owner edit (API-21). Small centered modals (CMP-6).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { MAX_WEIGHT_G, MIN_WEIGHT_G } from '../../shared/pricing';
+import { MAX_ADDON_QTY, MAX_LOADS, MAX_WEIGHT_G, MIN_WEIGHT_G } from '../../shared/pricing';
 import { Dialog } from '../components/Dialog';
 import { useToast } from '../components/Toast';
 import { Alert, Button, Field, Input, Select, SubmitButton } from '../components/ui';
@@ -10,11 +10,14 @@ import {
   ApiError,
   errorMessage,
   qk,
+  type Addon,
   type Order,
+  type OrderAddon,
   type OrderSummary,
   type Service,
 } from '../lib/api';
 import { centavosInput, kgNumber, parseCentavos, parseGrams, peso } from '../lib/format';
+import { AddonQtyFields, wholeIn } from './NewOrder';
 
 const useRefreshOrder = () => {
   const qc = useQueryClient();
@@ -225,19 +228,49 @@ export function AdjustModal({ order, onClose }: { order: Order; onClose: () => v
   );
 }
 
-export function EditOrderModal({ order, onClose }: { order: Order; onClose: () => void }) {
+export function EditOrderModal({
+  order,
+  addons: current,
+  onClose,
+}: {
+  order: Order;
+  addons: OrderAddon[];
+  onClose: () => void;
+}) {
   const [serviceId, setServiceId] = useState(String(order.serviceId));
   const [weight, setWeight] = useState(kgNumber(order.weightG).replace(/,/g, ''));
+  const [loads, setLoads] = useState(String(order.loads));
+  const [addonQty, setAddonQty] = useState<Record<string, string>>(
+    Object.fromEntries(current.map((a) => [a.addonId, String(a.qty)])),
+  );
   const [error, setError] = useState<string | null>(null);
+  const [loadsError, setLoadsError] = useState<string | null>(null);
+  const [addonError, setAddonError] = useState<string | null>(null);
   const services = useQuery({
     queryKey: qk.services,
     queryFn: () => api<Service[]>('GET', '/services'),
   });
+  const addonList = useQuery({
+    queryKey: qk.addons,
+    queryFn: () => api<Addon[]>('GET', '/addons'),
+  });
+  // Add-ons already on the order keep their sale price; others show today's price.
+  const addonOptions = [
+    ...current.map((a) => ({ id: a.addonId, name: a.addonName, priceCentavos: a.priceCentavos })),
+    ...(addonList.data ?? []).filter((a) => a.isActive && !current.some((c) => c.addonId === a.id)),
+  ];
   const refresh = useRefreshOrder();
   const toast = useToast();
   const save = useMutation({
     mutationFn: (weightG: number) =>
-      api('PATCH', `/orders/${order.id}`, { serviceId: Number(serviceId), weightG }),
+      api('PATCH', `/orders/${order.id}`, {
+        serviceId: Number(serviceId),
+        weightG,
+        loads: Number(loads),
+        addons: Object.entries(addonQty)
+          .filter(([, q]) => Number(q) > 0)
+          .map(([id, q]) => ({ addonId: Number(id), qty: Number(q) })),
+      }),
     onSuccess: () => {
       refresh(order.id);
       toast('Order updated.');
@@ -248,9 +281,18 @@ export function EditOrderModal({ order, onClose }: { order: Order; onClose: () =
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const g = parseGrams(weight);
-    if (g === null || g < MIN_WEIGHT_G || g > MAX_WEIGHT_G || g % 10 !== 0)
-      return setError('Enter a weight from 0.01 to 200 kg.');
-    setError(null);
+    const weightErr =
+      g === null || g < MIN_WEIGHT_G || g > MAX_WEIGHT_G || g % 10 !== 0
+        ? 'Enter a weight from 0.01 to 200 kg.'
+        : null;
+    const loadsErr = wholeIn(loads, 1, MAX_LOADS) ? null : `Enter loads from 1 to ${MAX_LOADS}.`;
+    const addonErr = Object.values(addonQty).some((q) => q.trim() && !wholeIn(q, 0, MAX_ADDON_QTY))
+      ? `Add-on quantity must be a whole number from 0 to ${MAX_ADDON_QTY}.`
+      : null;
+    setError(weightErr);
+    setLoadsError(loadsErr);
+    setAddonError(addonErr);
+    if (weightErr || loadsErr || addonErr || g === null) return;
     save.mutate(g);
   };
 
@@ -270,7 +312,7 @@ export function EditOrderModal({ order, onClose }: { order: Order; onClose: () =
             <Select {...a} value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
               {options.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} · {peso(s.rateCentavosPerKg)}/kg
+                  {s.name} · {peso(s.pricePerLoadCentavos)}/load
                 </option>
               ))}
             </Select>
@@ -286,6 +328,23 @@ export function EditOrderModal({ order, onClose }: { order: Order; onClose: () =
             />
           )}
         </Field>
+        <Field label="Loads" error={loadsError}>
+          {(a) => (
+            <Input
+              {...a}
+              inputMode="numeric"
+              value={loads}
+              onChange={(e) => setLoads(e.target.value)}
+            />
+          )}
+        </Field>
+        <AddonQtyFields
+          id="edit-addons"
+          options={addonOptions}
+          values={addonQty}
+          onChange={(id, q) => setAddonQty((v) => ({ ...v, [id]: q }))}
+          error={addonError}
+        />
       </form>
     </Dialog>
   );

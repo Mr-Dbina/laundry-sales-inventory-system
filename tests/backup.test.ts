@@ -56,7 +56,7 @@ beforeEach(() => {
   // Lives only in the WAL until checkpoint: a plain file copy of laundry.db would miss it.
   db.prepare(
     `INSERT INTO orders (customer_name, service_id, service_name, weight_g, charged_weight_g,
-       rate_centavos_per_kg, base_centavos, total_centavos, created_by, created_at, updated_at)
+       price_centavos_per_load, base_centavos, total_centavos, created_by, created_at, updated_at)
      VALUES ('Latest Customer', 1, 'Wash', 7000, 7000, 12000, 84000, 84000, 1, 'x', 'x')`,
   ).run();
 });

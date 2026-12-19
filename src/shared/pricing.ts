@@ -1,14 +1,22 @@
 // FR-4 / ADR-4: integer math only. Shared so the New order preview matches the server exactly;
 // the server always recomputes and ignores any client price (ADR-5).
-export const MIN_CHARGED_WEIGHT_G = 7000; // A6: 7 kg minimum
+export const MIN_CHARGED_WEIGHT_G = 7000; // legacy A6: still stored in orders.charged_weight_g
 export const MIN_WEIGHT_G = 10; // A7: entered to 0.01 kg
 export const MAX_WEIGHT_G = 200_000; // 200 kg
+export const MAX_LOADS = 50;
+export const MAX_ADDON_QTY = 50;
 
 export const chargedWeightG = (weightG: number) => Math.max(weightG, MIN_CHARGED_WEIGHT_G);
 
-/** round(rate × charged / 1000) to the nearest centavo, half up. */
-export function basePriceCentavos(rateCentavosPerKg: number, weightG: number): number {
-  return Math.floor((rateCentavosPerKg * chargedWeightG(weightG) + 500) / 1000);
+export type AddonLine = { priceCentavos: number; qty: number };
+
+/** Shop prices per load: price × loads + each add-on price × qty. */
+export function basePriceCentavos(
+  pricePerLoadCentavos: number,
+  loads: number,
+  addons: AddonLine[] = [],
+): number {
+  return pricePerLoadCentavos * loads + addons.reduce((sum, a) => sum + a.priceCentavos * a.qty, 0);
 }
 
 export type PaymentState = 'unpaid' | 'partial' | 'paid';

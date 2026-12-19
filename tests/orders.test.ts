@@ -13,12 +13,14 @@ beforeEach(async () => {
 });
 afterEach(() => t.cleanup());
 
-// Seeded by migration 0008: service 1 = "Wash, dry, fold + soap" at ₱120.00/kg.
+// Seeded by migration 0011: service 13 = "Drop-off: standard wash" at ₱220.00/load; 4 loads = ₱880.00.
+// Add-ons: 1 Liquid detergent ₱15, 3 Zonrox ₱15, 4 Dryer extension (self-service) ₱35.
 const newOrder = (over: Record<string, unknown> = {}) => ({
   customerName: 'Maria Santos',
   customerPhone: '09171234567',
-  serviceId: 1,
+  serviceId: 13,
   weightG: 7350,
+  loads: 4,
   clientRequestId: randomUUID(),
   ...over,
 });
@@ -38,14 +40,14 @@ describe('POST /orders (API-18)', () => {
     expect(body.data).toMatchObject({
       id: 1,
       customerName: 'Maria Santos',
-      serviceName: 'Wash, dry, fold + soap',
+      serviceName: 'Drop-off: standard wash',
       weightG: 7350,
-      chargedWeightG: 7350,
-      rateCentavosPerKg: 12000,
-      baseCentavos: 88200,
-      totalCentavos: 88200,
+      loads: 4,
+      pricePerLoadCentavos: 22000,
+      baseCentavos: 88000,
+      totalCentavos: 88000,
       paidCentavos: 0,
-      balanceCentavos: 88200,
+      balanceCentavos: 88000,
       paymentState: 'unpaid',
       status: 'received',
     });
@@ -54,22 +56,45 @@ describe('POST /orders (API-18)', () => {
     ]);
   });
 
-  it('TEST-6: charges 7 kg below the minimum', async () => {
-    const { body } = await create({ weightG: 5000 });
-    expect(body.data).toMatchObject({ weightG: 5000, chargedWeightG: 7000, totalCentavos: 84000 });
+  it('TEST-6: adds add-ons at price × qty and snapshots them', async () => {
+    const { res, body } = await create({
+      serviceId: 16, // Self-service: wash + dry, ₱160.00/load
+      loads: 2,
+      addons: [
+        { addonId: 1, qty: 2 },
+        { addonId: 4, qty: 1 },
+      ],
+    });
+    expect(res.status).toBe(201);
+    expect(body.data).toMatchObject({ loads: 2, baseCentavos: 38500, totalCentavos: 38500 });
+    const detail = await json(await t.request('GET', `/orders/${body.data.id}`, undefined, staff));
+    expect(detail.data.addons).toEqual([
+      { addonId: 4, addonName: 'Dryer extension (self-service)', priceCentavos: 3500, qty: 1 },
+      { addonId: 1, addonName: 'Liquid detergent', priceCentavos: 1500, qty: 2 },
+    ]);
+  });
+
+  it('rejects unknown or inactive add-ons and saves nothing', async () => {
+    t.db.prepare(`UPDATE addons SET is_active = 0 WHERE id = 3`).run();
+    for (const addonId of [3, 99]) {
+      const { res, body } = await create({ addons: [{ addonId, qty: 1 }] });
+      expect(res.status).toBe(404);
+      expect(body.error.code).toBe('ADDON_NOT_FOUND');
+    }
+    expect(count('orders')).toBe(0);
   });
 
   it('TEST-7: ignores client-supplied price and rate', async () => {
     const { body } = await create({
       totalCentavos: 1,
       baseCentavos: 1,
-      rateCentavosPerKg: 1,
-      paidCentavos: 88200,
+      pricePerLoadCentavos: 1,
+      paidCentavos: 88000,
       status: 'claimed',
     });
     expect(body.data).toMatchObject({
-      totalCentavos: 88200,
-      rateCentavosPerKg: 12000,
+      totalCentavos: 88000,
+      pricePerLoadCentavos: 22000,
       paidCentavos: 0,
       status: 'received',
     });
@@ -94,7 +119,7 @@ describe('POST /orders (API-18)', () => {
       .run(now, now, now, now);
     t.db
       .prepare(
-        `INSERT INTO service_consumables (service_id, item_id, qty_milli) VALUES (1, 1, 2000), (1, 2, 750)`,
+        `INSERT INTO service_consumables (service_id, item_id, qty_milli) VALUES (13, 1, 2000), (13, 2, 750)`,
       )
       .run();
     const { body } = await create();
@@ -112,7 +137,7 @@ describe('POST /orders (API-18)', () => {
   });
 
   it('TEST-10: saves with no soap mapping and deducts nothing', async () => {
-    const { res } = await create({ serviceId: 4 });
+    const { res } = await create({ serviceId: 15 }); // Self-service: wash, no soap
     expect(res.status).toBe(201);
     expect(count('inventory_movements')).toBe(0);
   });
@@ -124,7 +149,7 @@ describe('POST /orders (API-18)', () => {
         `INSERT INTO inventory_items (name, unit, created_at, updated_at) VALUES ('D', 'kg', ?, ?)`,
       )
       .run(now, now);
-    t.db.prepare(`INSERT INTO service_consumables VALUES (1, 1, 1000)`).run();
+    t.db.prepare(`INSERT INTO service_consumables VALUES (13, 1, 1000)`).run();
     t.db.exec(
       `CREATE TEMP TRIGGER boom BEFORE INSERT ON inventory_movements BEGIN SELECT RAISE(ABORT, 'boom'); END`,
     );
@@ -141,6 +166,18 @@ describe('POST /orders (API-18)', () => {
     ['weight 5 g', { weightG: 5 }],
     ['weight 500 kg', { weightG: 500_000 }],
     ['fractional grams', { weightG: 7350.5 }],
+    ['loads 0', { loads: 0 }],
+    ['loads 51', { loads: 51 }],
+    ['add-on qty 0', { addons: [{ addonId: 1, qty: 0 }] }],
+    [
+      'same add-on twice',
+      {
+        addons: [
+          { addonId: 1, qty: 1 },
+          { addonId: 1, qty: 2 },
+        ],
+      },
+    ],
     ['missing service', { serviceId: undefined }],
     ['non-uuid request id', { clientRequestId: 'abc' }],
   ])('rejects %s with 400', async (_, over) => {
@@ -168,7 +205,7 @@ describe('GET /orders and /orders/:id (API-17, API-19)', () => {
   it('searches by name prefix or #id, filters, paginates newest first', async () => {
     for (const name of ['Ana Reyes', 'Maria Cruz', 'maria lopez', 'Ben 50%'])
       await create({ customerName: name });
-    await t.request('POST', '/orders/1/payments', { amountCentavos: 88200, method: 'cash' }, staff);
+    await t.request('POST', '/orders/1/payments', { amountCentavos: 88000, method: 'cash' }, staff);
     await t.request('POST', '/orders/2/payments', { amountCentavos: 100, method: 'gcash' }, staff);
     await t.request('PATCH', '/orders/3/status', { status: 'washing' }, staff);
 
@@ -224,10 +261,10 @@ describe('GET /orders and /orders/:id (API-17, API-19)', () => {
     );
     const d = (await json(await t.request('GET', '/orders/1', undefined, staff))).data;
     expect(d.order).toMatchObject({
-      baseCentavos: 88200,
-      totalCentavos: 83200,
+      baseCentavos: 88000,
+      totalCentavos: 83000,
       paidCentavos: 20000,
-      balanceCentavos: 63200,
+      balanceCentavos: 63000,
       paymentState: 'partial',
       createdByName: 'Maria',
     });
@@ -259,7 +296,7 @@ describe('PATCH /orders/:id/status (API-20)', () => {
     const claimed = await json(await move('claimed')); // skip over ready
     expect(claimed.data.status).toBe('claimed');
     expect(claimed.data.claimedAt).toEqual(expect.any(String));
-    expect(claimed.data.balanceCentavos).toBe(88200); // claimed with utang is allowed
+    expect(claimed.data.balanceCentavos).toBe(88000); // claimed with utang is allowed
     expect((await move('ready')).status).toBe(409);
     expect((await move('void')).status).toBe(400);
 
@@ -294,7 +331,7 @@ describe('POST /orders/:id/payments (API-23)', () => {
     t.request('POST', '/orders/1/payments', { method: 'cash', ...body }, cookie);
 
   beforeEach(async () => {
-    await create({ weightG: 7000, serviceId: 6 }); // 7 kg × ₱100 = ₱700.00
+    await create({ serviceId: 18, loads: 4 }); // 4 × ₱175 = ₱700.00
     await t.request(
       'POST',
       '/orders/1/adjustments',
@@ -368,7 +405,7 @@ describe('POST /orders/:id/payments (API-23)', () => {
 
 describe('POST /orders/:id/adjustments (API-22)', () => {
   beforeEach(async () => {
-    await create(); // ₱882.00
+    await create(); // ₱880.00
   });
   const adjust = (body: Record<string, unknown>, cookie = owner) =>
     t.request('POST', '/orders/1/adjustments', body, cookie);
@@ -382,11 +419,11 @@ describe('POST /orders/:id/adjustments (API-22)', () => {
       reason: 'Fold not done',
       createdBy: 1,
     });
-    expect(body.data.order).toMatchObject({ totalCentavos: 83200, balanceCentavos: 83200 });
+    expect(body.data.order).toMatchObject({ totalCentavos: 83000, balanceCentavos: 83000 });
     expect(
       (await json(await adjust({ amountCentavos: 3000, reason: 'Extra drying' }))).data.order
         .totalCentavos,
-    ).toBe(86200);
+    ).toBe(86000);
     const audit = t.db
       .prepare(
         `SELECT actor_id, details_json AS d FROM audit_log WHERE action = 'order.adjusted' ORDER BY id`,
@@ -395,17 +432,17 @@ describe('POST /orders/:id/adjustments (API-22)', () => {
     expect(audit).toHaveLength(2);
     expect(audit[0]!.actor_id).toBe(1);
     expect(JSON.parse(audit[0]!.d)).toMatchObject({
-      oldTotalCentavos: 88200,
-      newTotalCentavos: 83200,
+      oldTotalCentavos: 88000,
+      newTotalCentavos: 83000,
     });
   });
 
   it('TEST-16: rejects an adjustment that drops the total below paid', async () => {
     await t.request('POST', '/orders/1/payments', { amountCentavos: 80000, method: 'cash' }, staff);
-    const res = await adjust({ amountCentavos: -8201, reason: 'Too much' });
+    const res = await adjust({ amountCentavos: -8001, reason: 'Too much' });
     expect(res.status).toBe(409);
     expect((await json(res)).error.code).toBe('TOTAL_BELOW_PAID');
-    expect((await adjust({ amountCentavos: -8200, reason: 'Exactly to paid' })).status).toBe(201);
+    expect((await adjust({ amountCentavos: -8000, reason: 'Exactly to paid' })).status).toBe(201);
     expect(
       t.db.prepare(`SELECT total_centavos AS t, paid_centavos AS p FROM orders`).get(),
     ).toEqual({
@@ -436,23 +473,23 @@ describe('PATCH /orders/:id (API-21)', () => {
       { amountCentavos: -1000, reason: 'Promo' },
       owner,
     );
-    const res = await edit({ serviceId: 6, weightG: 9000 }); // 9 kg × ₱100
+    const res = await edit({ serviceId: 16, weightG: 9000, loads: 2 }); // 2 × ₱160
     expect(res.status).toBe(200);
     expect((await json(res)).data).toMatchObject({
-      serviceId: 6,
-      serviceName: 'Wash, dry (no soap)',
-      rateCentavosPerKg: 10000,
+      serviceId: 16,
+      serviceName: 'Self-service: wash + dry',
+      pricePerLoadCentavos: 16000,
       weightG: 9000,
-      chargedWeightG: 9000,
-      baseCentavos: 90000,
-      totalCentavos: 89000,
+      loads: 2,
+      baseCentavos: 32000,
+      totalCentavos: 31000,
     });
     const a = t.db
       .prepare(`SELECT details_json AS d FROM audit_log WHERE action = 'order.edited'`)
       .get() as { d: string };
     expect(JSON.parse(a.d)).toMatchObject({
-      old: { serviceId: 1, weightG: 7350, totalCentavos: 87200 },
-      new: { serviceId: 6, weightG: 9000, totalCentavos: 89000 },
+      old: { serviceId: 13, weightG: 7350, loads: 4, totalCentavos: 87000 },
+      new: { serviceId: 16, weightG: 9000, loads: 2, totalCentavos: 31000 },
     });
   });
 
@@ -469,7 +506,22 @@ describe('PATCH /orders/:id (API-21)', () => {
     expect((await edit({})).status).toBe(400);
     t.db.prepare(`UPDATE services SET is_active = 0 WHERE id = 3`).run();
     expect((await edit({ serviceId: 3 })).status).toBe(404);
-    const res = await json(await edit({ weightG: 8000, totalCentavos: 1 }));
-    expect(res.data.totalCentavos).toBe(96000);
+    const res = await json(await edit({ loads: 5, totalCentavos: 1 }));
+    expect(res.data.totalCentavos).toBe(110000);
+  });
+
+  it('replaces add-ons; ones already on the order keep their sale price', async () => {
+    let res = await json(await edit({ addons: [{ addonId: 3, qty: 2 }] }));
+    expect(res.data.totalCentavos).toBe(91000);
+    t.db.prepare(`UPDATE addons SET is_active = 0, price_centavos = 9900 WHERE id = 3`).run();
+    res = await json(await edit({ addons: [{ addonId: 3, qty: 1 }] }));
+    expect(res.data.totalCentavos).toBe(89500); // snapshot ₱15, not ₱99
+    expect((await edit({ addons: [{ addonId: 2, qty: 1 }] })).status).toBe(200);
+    expect(
+      t.db.prepare(`SELECT addon_id AS id, qty FROM order_addons WHERE order_id = 1`).all(),
+    ).toEqual([{ id: 2, qty: 1 }]);
+    expect((await edit({ addons: [{ addonId: 3, qty: 1 }] })).status).toBe(404); // dropped, now inactive
+    expect((await edit({ addons: [] })).status).toBe(200);
+    expect(count('order_addons')).toBe(0);
   });
 });

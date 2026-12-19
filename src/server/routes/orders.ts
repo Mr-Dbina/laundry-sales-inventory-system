@@ -1,6 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { MAX_WEIGHT_G, MIN_WEIGHT_G, ORDER_STATUSES } from '../../shared/pricing.js';
+import {
+  MAX_ADDON_QTY,
+  MAX_LOADS,
+  MAX_WEIGHT_G,
+  MIN_WEIGHT_G,
+  ORDER_STATUSES,
+} from '../../shared/pricing.js';
 import type { Orm } from '../db/orm.js';
 import { requireAuth, requireOwner, requirePermission } from '../middleware/auth.js';
 import { parseBody, parseValue } from '../middleware/validate.js';
@@ -20,6 +26,20 @@ const weightG = z
   .int()
   .min(MIN_WEIGHT_G, 'Weight must be at least 0.01 kg.')
   .max(MAX_WEIGHT_G, 'Weight must be at most 200 kg.');
+const loads = z
+  .number()
+  .int()
+  .min(1, 'Loads must be at least 1.')
+  .max(MAX_LOADS, `Loads must be at most ${MAX_LOADS}.`);
+const addons = z
+  .array(
+    z.object({
+      addonId: z.number().int().positive(),
+      qty: z.number().int().min(1).max(MAX_ADDON_QTY),
+    }),
+  )
+  .max(20)
+  .refine((a) => new Set(a.map((x) => x.addonId)).size === a.length, 'Each add-on only once.');
 const optionalText = (max: number) =>
   z
     .string()
@@ -34,6 +54,8 @@ const createSchema = z.object({
   customerPhone: optionalText(20),
   serviceId: z.number().int().positive(),
   weightG,
+  loads: loads.default(1),
+  addons: addons.default([]),
   note: optionalText(300),
   clientRequestId: z.uuid().nullish(),
 });
@@ -57,8 +79,13 @@ const listSchema = z
 const statusSchema = z.object({ status: z.enum(ORDER_STATUSES) });
 
 const editSchema = z
-  .object({ serviceId: z.number().int().positive().optional(), weightG: weightG.optional() })
-  .refine((v) => v.serviceId !== undefined || v.weightG !== undefined, 'Nothing to update.');
+  .object({
+    serviceId: z.number().int().positive().optional(),
+    weightG: weightG.optional(),
+    loads: loads.optional(),
+    addons: addons.optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to update.');
 
 const MAX_MONEY = 100_000_000; // ₱1,000,000 sanity cap on a single entry
 const adjustmentSchema = z.object({

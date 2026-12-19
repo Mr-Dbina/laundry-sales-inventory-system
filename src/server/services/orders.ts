@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import {
   basePriceCentavos,
   canTransition,
@@ -9,8 +9,10 @@ import {
 } from '../../shared/pricing.js';
 import type { Orm } from '../db/orm.js';
 import {
+  addons,
   inventoryItems,
   inventoryMovements,
+  orderAddons,
   orderAdjustments,
   orders,
   payments,
@@ -46,8 +48,8 @@ export function toOrder(o: OrderRow) {
     ...toOrderSummary(o),
     serviceId: o.serviceId,
     includesSoap: o.includesSoap,
-    chargedWeightG: o.chargedWeightG,
-    rateCentavosPerKg: o.rateCentavosPerKg,
+    loads: o.loads,
+    pricePerLoadCentavos: o.pricePerLoadCentavos,
     baseCentavos: o.baseCentavos,
     note: o.note,
     createdBy: o.createdBy,
@@ -68,6 +70,46 @@ function getActiveService(orm: Orm, id: number) {
   return s;
 }
 
+export type AddonInput = { addonId: number; qty: number };
+type AddonLine = { addonId: number; addonName: string; priceCentavos: number; qty: number };
+
+/** New add-ons must be active and use today's price; ones already on the order keep their
+ *  snapshot (like an unchanged service keeps its price). */
+function resolveAddons(orm: Orm, input: AddonInput[], kept: AddonLine[] = []): AddonLine[] {
+  const ids = input.map((a) => a.addonId);
+  const rows = ids.length ? orm.select().from(addons).where(inArray(addons.id, ids)).all() : [];
+  return input.map(({ addonId, qty }) => {
+    const old = kept.find((k) => k.addonId === addonId);
+    if (old) return { ...old, qty };
+    const row = rows.find((r) => r.id === addonId);
+    if (!row || !row.isActive)
+      throw new AppError('ADDON_NOT_FOUND', 404, 'That add-on is not available.', [{ addonId }]);
+    return { addonId, addonName: row.name, priceCentavos: row.priceCentavos, qty };
+  });
+}
+
+const addonsOf = (orm: Orm, orderId: number): AddonLine[] =>
+  orm
+    .select({
+      addonId: orderAddons.addonId,
+      addonName: orderAddons.addonName,
+      priceCentavos: orderAddons.priceCentavos,
+      qty: orderAddons.qty,
+    })
+    .from(orderAddons)
+    .where(eq(orderAddons.orderId, orderId))
+    .orderBy(asc(orderAddons.addonName))
+    .all();
+
+function saveAddons(orm: Orm, orderId: number, lines: AddonLine[]) {
+  orm.delete(orderAddons).where(eq(orderAddons.orderId, orderId)).run();
+  if (lines.length)
+    orm
+      .insert(orderAddons)
+      .values(lines.map((l) => ({ orderId, ...l })))
+      .run();
+}
+
 const sumAdjustments = (orm: Orm, orderId: number) =>
   orm
     .select({ total: sql<number>`coalesce(sum(${orderAdjustments.amountCentavos}), 0)` })
@@ -80,6 +122,8 @@ export type CreateOrderInput = {
   customerPhone?: string | null;
   serviceId: number;
   weightG: number;
+  loads?: number;
+  addons?: AddonInput[];
   note?: string | null;
   clientRequestId?: string | null;
 };
@@ -100,7 +144,9 @@ export function createOrder(orm: Orm, actorId: number, input: CreateOrderInput) 
         ]);
     }
     const service = getActiveService(t, input.serviceId);
-    const base = basePriceCentavos(service.rateCentavosPerKg, input.weightG);
+    const loads = input.loads ?? 1;
+    const lines = resolveAddons(t, input.addons ?? []);
+    const base = basePriceCentavos(service.pricePerLoadCentavos, loads, lines);
     const now = new Date().toISOString();
     const order = t
       .insert(orders)
@@ -113,7 +159,8 @@ export function createOrder(orm: Orm, actorId: number, input: CreateOrderInput) 
         includesSoap: service.includesSoap,
         weightG: input.weightG,
         chargedWeightG: chargedWeightG(input.weightG),
-        rateCentavosPerKg: service.rateCentavosPerKg,
+        pricePerLoadCentavos: service.pricePerLoadCentavos,
+        loads,
         baseCentavos: base,
         totalCentavos: base,
         paidCentavos: 0,
@@ -125,6 +172,7 @@ export function createOrder(orm: Orm, actorId: number, input: CreateOrderInput) 
       })
       .returning()
       .get();
+    saveAddons(t, order.id, lines);
 
     // A9: no mapping, no deduction. A14: stock may go negative so a sale never blocks.
     const mapping = t
@@ -154,6 +202,8 @@ export function createOrder(orm: Orm, actorId: number, input: CreateOrderInput) 
     writeAudit(t, actorId, 'order.created', 'order', order.id, {
       serviceId: service.id,
       weightG: order.weightG,
+      loads,
+      addons: lines.map(({ addonId, qty }) => ({ addonId, qty })),
       totalCentavos: order.totalCentavos,
     });
     return toOrder(order);
@@ -226,6 +276,7 @@ export function getOrderDetail(orm: Orm, id: number) {
       ?.n ?? null;
   return {
     order: { ...toOrder(order), createdByName },
+    addons: addonsOf(orm, id),
     adjustments: orm
       .select({
         id: orderAdjustments.id,
@@ -298,13 +349,13 @@ export function changeStatus(orm: Orm, actorId: number, id: number, to: OrderSta
   });
 }
 
-/** API-21: owner fixes service or weight while nothing is paid (FR-11). Stock movements from
+/** API-21: owner fixes service, weight, loads or add-ons while nothing is paid (FR-11). Stock movements from
  *  the original sale are left as-is; corrections go through inventory adjustments. */
 export function editOrder(
   orm: Orm,
   actorId: number,
   id: number,
-  input: { serviceId?: number; weightG?: number },
+  input: { serviceId?: number; weightG?: number; loads?: number; addons?: AddonInput[] },
 ) {
   return orm.transaction((tx) => {
     const t = tx as Orm;
@@ -319,9 +370,12 @@ export function editOrder(
       input.serviceId !== undefined && input.serviceId !== before.serviceId
         ? getActiveService(t, input.serviceId)
         : null;
-    const rate = service?.rateCentavosPerKg ?? before.rateCentavosPerKg;
+    const price = service?.pricePerLoadCentavos ?? before.pricePerLoadCentavos;
     const weightG = input.weightG ?? before.weightG;
-    const base = basePriceCentavos(rate, weightG);
+    const loads = input.loads ?? before.loads;
+    const oldLines = addonsOf(t, id);
+    const lines = input.addons ? resolveAddons(t, input.addons, oldLines) : oldLines;
+    const base = basePriceCentavos(price, loads, lines);
     const total = base + sumAdjustments(t, id);
     if (total < 0)
       throw new AppError(
@@ -336,9 +390,10 @@ export function editOrder(
           serviceId: service.id,
           serviceName: service.name,
           includesSoap: service.includesSoap,
-          rateCentavosPerKg: service.rateCentavosPerKg,
+          pricePerLoadCentavos: service.pricePerLoadCentavos,
         }),
         weightG,
+        loads,
         chargedWeightG: chargedWeightG(weightG),
         baseCentavos: base,
         totalCentavos: total,
@@ -347,16 +402,18 @@ export function editOrder(
       .where(eq(orders.id, id))
       .returning()
       .get();
+    if (input.addons) saveAddons(t, id, lines);
     const fields = [
       'serviceId',
       'serviceName',
       'weightG',
+      'loads',
       'baseCentavos',
       'totalCentavos',
     ] as const;
     writeAudit(t, actorId, 'order.edited', 'order', id, {
-      old: Object.fromEntries(fields.map((f) => [f, before[f]])),
-      new: Object.fromEntries(fields.map((f) => [f, after![f]])),
+      old: { ...Object.fromEntries(fields.map((f) => [f, before[f]])), addons: oldLines },
+      new: { ...Object.fromEntries(fields.map((f) => [f, after![f]])), addons: lines },
     });
     return toOrder(after!);
   });

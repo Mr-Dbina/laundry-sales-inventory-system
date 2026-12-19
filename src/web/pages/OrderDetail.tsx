@@ -72,7 +72,7 @@ export function OrderDetailPage({ user }: { user: User }) {
       </div>
     );
 
-  const { order: o, payments, adjustments, movements } = query.data;
+  const { order: o, payments, adjustments, movements, addons } = query.data;
   const owner = isOwner(user);
   const next = ORDER_STATUSES.filter((s) => canTransition(o.status, s));
   const currentIdx = ORDER_STATUSES.indexOf(o.status);
@@ -171,8 +171,14 @@ export function OrderDetailPage({ user }: { user: User }) {
             <dl className="divide-y divide-border text-sm">
               <Row label="Service">{o.serviceName}</Row>
               <Row label="Weight">{kg(o.weightG)}</Row>
-              <Row label="Charged weight">{kg(o.chargedWeightG)}</Row>
-              <Row label="Rate">{peso(o.rateCentavosPerKg)} per kg</Row>
+              <Row label="Loads">
+                {o.loads} × {peso(o.pricePerLoadCentavos)}
+              </Row>
+              {addons.map((a) => (
+                <Row key={a.addonId} label={a.addonName}>
+                  {a.qty} × {peso(a.priceCentavos)}
+                </Row>
+              ))}
               <Row label="Created by">{o.createdByName ?? '—'}</Row>
               <Row label="Created">{dateTime(o.createdAt)}</Row>
               {o.claimedAt && <Row label="Claimed">{dateTime(o.claimedAt)}</Row>}
@@ -257,7 +263,9 @@ export function OrderDetailPage({ user }: { user: User }) {
 
       {modal === 'pay' && <PaymentModal order={o} onClose={() => setModal(null)} />}
       {modal === 'adjust' && <AdjustModal order={o} onClose={() => setModal(null)} />}
-      {modal === 'edit' && <EditOrderModal order={o} onClose={() => setModal(null)} />}
+      {modal === 'edit' && (
+        <EditOrderModal order={o} addons={addons} onClose={() => setModal(null)} />
+      )}
     </>
   );
 }

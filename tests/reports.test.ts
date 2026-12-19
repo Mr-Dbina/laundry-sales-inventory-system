@@ -25,7 +25,7 @@ function order(
   const r = t.db
     .prepare(
       `INSERT INTO orders (customer_name, service_id, service_name, includes_soap, weight_g, charged_weight_g,
-         rate_centavos_per_kg, base_centavos, total_centavos, paid_centavos, status, created_by, created_at, updated_at, claimed_at)
+         price_centavos_per_load, base_centavos, total_centavos, paid_centavos, status, created_by, created_at, updated_at, claimed_at)
        VALUES (?, 1, 'Wash, dry, fold + soap', 1, 7000, 7000, 12000, ?, ?, ?, ?, 1, ?, ?, ?)`,
     )
     .run(

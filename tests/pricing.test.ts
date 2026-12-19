@@ -8,23 +8,23 @@ import {
 import { manilaDayStartUtc, manilaNextDayStartUtc } from '../src/server/lib/time';
 
 describe('pricing (FR-4)', () => {
-  it('TEST-5: 7.35 kg × ₱120.00/kg = ₱882.00', () => {
-    expect(chargedWeightG(7350)).toBe(7350);
-    expect(basePriceCentavos(12000, 7350)).toBe(88200);
+  it('TEST-5: price per load × loads', () => {
+    expect(basePriceCentavos(8000, 1)).toBe(8000);
+    expect(basePriceCentavos(22000, 3)).toBe(66000);
   });
 
-  it('TEST-6: below 7 kg charges 7 kg', () => {
+  it('TEST-6: add-ons add price × qty', () => {
+    const addons = [
+      { priceCentavos: 1500, qty: 2 },
+      { priceCentavos: 3500, qty: 1 },
+    ];
+    expect(basePriceCentavos(16000, 2, addons)).toBe(32000 + 3000 + 3500);
+    expect(basePriceCentavos(23500, 1, [])).toBe(23500);
+  });
+
+  it('keeps the legacy charged weight (7 kg minimum)', () => {
     expect(chargedWeightG(10)).toBe(7000);
-    expect(chargedWeightG(6999)).toBe(7000);
-    expect(basePriceCentavos(12000, 5000)).toBe(84000);
-    expect(basePriceCentavos(7000, 7000)).toBe(49000);
-  });
-
-  it('rounds to the nearest centavo, half up, with integers only', () => {
-    expect(basePriceCentavos(12345, 7351)).toBe(90748); // 90748.095
-    expect(basePriceCentavos(1001, 7500)).toBe(7508); // 7507.5
-    expect(basePriceCentavos(1001, 7499)).toBe(7506); // 7506.499
-    expect(basePriceCentavos(99_999_999, 200_000)).toBe(19_999_999_800);
+    expect(chargedWeightG(7350)).toBe(7350);
   });
 
   it('derives payment state', () => {

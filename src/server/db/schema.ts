@@ -30,7 +30,7 @@ export const sessions = sqliteTable('sessions', {
 export const services = sqliteTable('services', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
-  rateCentavosPerKg: integer('rate_centavos_per_kg').notNull(),
+  pricePerLoadCentavos: integer('price_centavos_per_load').notNull(),
   includesSoap: integer('includes_soap', { mode: 'boolean' }).notNull().default(false),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
@@ -74,8 +74,9 @@ export const orders = sqliteTable('orders', {
   serviceName: text('service_name').notNull(),
   includesSoap: integer('includes_soap', { mode: 'boolean' }).notNull().default(false),
   weightG: integer('weight_g').notNull(),
-  chargedWeightG: integer('charged_weight_g').notNull(),
-  rateCentavosPerKg: integer('rate_centavos_per_kg').notNull(),
+  chargedWeightG: integer('charged_weight_g').notNull(), // legacy (old 7 kg minimum), not priced
+  pricePerLoadCentavos: integer('price_centavos_per_load').notNull(),
+  loads: integer('loads').notNull().default(1),
   baseCentavos: integer('base_centavos').notNull(),
   totalCentavos: integer('total_centavos').notNull(),
   paidCentavos: integer('paid_centavos').notNull().default(0),
@@ -90,6 +91,32 @@ export const orders = sqliteTable('orders', {
   updatedAt: text('updated_at').notNull(),
   claimedAt: text('claimed_at'),
 });
+
+export const addons = sqliteTable('addons', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  priceCentavos: integer('price_centavos').notNull(),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const orderAddons = sqliteTable(
+  'order_addons',
+  {
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    addonId: integer('addon_id')
+      .notNull()
+      .references(() => addons.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    addonName: text('addon_name').notNull(),
+    priceCentavos: integer('price_centavos').notNull(),
+    qty: integer('qty').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.addonId] })],
+);
 
 export const orderAdjustments = sqliteTable('order_adjustments', {
   id: integer('id').primaryKey({ autoIncrement: true }),

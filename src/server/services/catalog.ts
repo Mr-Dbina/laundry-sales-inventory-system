@@ -1,13 +1,13 @@
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Orm } from '../db/orm.js';
-import { inventoryItems, serviceConsumables, services } from '../db/schema.js';
+import { addons, inventoryItems, serviceConsumables, services } from '../db/schema.js';
 import { AppError } from '../errors.js';
 import { writeAudit } from './audit.js';
 
 type ServiceRow = typeof services.$inferSelect;
 export type ServiceInput = {
   name: string;
-  rateCentavosPerKg: number;
+  pricePerLoadCentavos: number;
   includesSoap: boolean;
   sortOrder: number;
 };
@@ -16,7 +16,7 @@ export type ServicePatch = Partial<ServiceInput & { isActive: boolean }>;
 const toService = (s: ServiceRow) => ({
   id: s.id,
   name: s.name,
-  rateCentavosPerKg: s.rateCentavosPerKg,
+  pricePerLoadCentavos: s.pricePerLoadCentavos,
   includesSoap: s.includesSoap,
   isActive: s.isActive,
   sortOrder: s.sortOrder,
@@ -137,5 +137,47 @@ export function setConsumables(
       new: items,
     });
     return { serviceId, consumables: consumablesOf(t, serviceId) };
+  });
+}
+
+type AddonRow = typeof addons.$inferSelect;
+export type AddonPatch = { priceCentavos?: number; isActive?: boolean };
+
+const toAddon = (a: AddonRow) => ({
+  id: a.id,
+  name: a.name,
+  priceCentavos: a.priceCentavos,
+  isActive: a.isActive,
+  sortOrder: a.sortOrder,
+});
+
+/** Active and inactive add-ons, by sort order then name. */
+export function listAddons(orm: Orm) {
+  return orm
+    .select()
+    .from(addons)
+    .orderBy(asc(addons.sortOrder), asc(addons.name))
+    .all()
+    .map(toAddon);
+}
+
+/** Owner changes an add-on price or hides it. Old orders keep their snapshot. */
+export function updateAddon(orm: Orm, actorId: number, id: number, patch: AddonPatch) {
+  return orm.transaction((tx) => {
+    const t = tx as Orm;
+    const before = t.select().from(addons).where(eq(addons.id, id)).get();
+    if (!before) throw new AppError('ADDON_NOT_FOUND', 404, 'Add-on not found.');
+    const after = t
+      .update(addons)
+      .set({ ...patch, updatedAt: new Date().toISOString() })
+      .where(eq(addons.id, id))
+      .returning()
+      .get()!;
+    // shortcut: audit_log.entity_type CHECK has no 'addon'; logged as 'service' with action addon.updated.
+    writeAudit(t, actorId, 'addon.updated', 'service', id, {
+      old: toAddon(before),
+      new: toAddon(after),
+    });
+    return toAddon(after);
   });
 }

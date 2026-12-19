@@ -3,7 +3,14 @@ import { z } from 'zod';
 import type { Orm } from '../db/orm.js';
 import { requireAuth, requireOwner, requirePermission } from '../middleware/auth.js';
 import { parseBody, parseValue } from '../middleware/validate.js';
-import { createService, listServices, setConsumables, updateService } from '../services/catalog.js';
+import {
+  createService,
+  listAddons,
+  listServices,
+  setConsumables,
+  updateAddon,
+  updateService,
+} from '../services/catalog.js';
 import { createItem, listItems, moveStock, updateItem } from '../services/inventory.js';
 import type { AppEnv } from '../types.js';
 
@@ -11,10 +18,10 @@ const MAX_MILLI = 1_000_000_000; // 1,000,000 units sanity cap on one entry
 const idSchema = z.coerce.number().int().positive();
 const milli = z.number().int().max(MAX_MILLI).min(-MAX_MILLI);
 
-// CON-14 / FAIL-19: rate > 0.
+// CON-14 / FAIL-19: price > 0.
 const serviceFields = {
   name: z.string().trim().min(1, 'Name is required.').max(60),
-  rateCentavosPerKg: z.number().int().positive('Rate must be more than zero.').max(100_000_000),
+  pricePerLoadCentavos: z.number().int().positive('Price must be more than zero.').max(100_000_000),
   includesSoap: z.boolean(),
   sortOrder: z.number().int().min(0).max(10_000),
 };
@@ -26,10 +33,22 @@ const serviceCreate = z.object({
 const servicePatch = z
   .object({
     name: serviceFields.name.optional(),
-    rateCentavosPerKg: serviceFields.rateCentavosPerKg.optional(),
+    pricePerLoadCentavos: serviceFields.pricePerLoadCentavos.optional(),
     includesSoap: z.boolean().optional(),
     isActive: z.boolean().optional(),
     sortOrder: serviceFields.sortOrder.optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to update.');
+const addonPatch = z
+  .object({
+    priceCentavos: z
+      .number()
+      .int()
+      .positive('Price must be more than zero.')
+      .max(100_000_000)
+      .optional(),
+    isActive: z.boolean().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update.');
@@ -106,6 +125,14 @@ export function catalogRoutes(orm: Orm) {
     const sid = id(c.req.param('id'));
     const { items } = await parseBody(c, consumablesSchema);
     return c.json(ok(setConsumables(orm, c.get('user')!.id, sid, items)));
+  });
+
+  app.get('/addons', requireAuth, (c) => c.json(ok(listAddons(orm))));
+
+  app.patch('/addons/:id', requireOwner, async (c) => {
+    const aid = id(c.req.param('id'));
+    const body = await parseBody(c, addonPatch);
+    return c.json(ok(updateAddon(orm, c.get('user')!.id, aid, body)));
   });
 
   app.get('/inventory-items', requirePermission('inventory.view'), (c) => {

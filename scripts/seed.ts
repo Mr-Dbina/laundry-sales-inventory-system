@@ -1,4 +1,4 @@
-// Re-inserts Doc 4 §10.1 reference data (12 services incl. self-service, default settings). Safe to run repeatedly.
+// Re-inserts the shop's services and add-ons (migration 0011). Safe to run repeatedly.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig } from '../src/server/config.js';
@@ -7,8 +7,10 @@ import { MIGRATIONS_DIR, migrateUp } from '../src/server/db/migrate.js';
 
 const db = openDb(loadConfig().DATABASE_PATH);
 migrateUp(db);
-for (const f of ['0008_seed_services_settings.up.sql', '0009_seed_self_service.up.sql'])
-  db.exec(readFileSync(join(MIGRATIONS_DIR, f), 'utf8'));
-const { n } = db.prepare('SELECT count(*) AS n FROM services').get() as { n: number };
-console.log(`Seed done. Services: ${n}.`);
+db.exec(readFileSync(join(MIGRATIONS_DIR, '0011_seed_shop_prices.up.sql'), 'utf8'));
+const count = (t: string) =>
+  (db.prepare(`SELECT count(*) AS n FROM ${t} WHERE is_active = 1`).get() as { n: number }).n;
+console.log(
+  `Seed done. Active services: ${count('services')}. Active add-ons: ${count('addons')}.`,
+);
 db.close();

@@ -74,17 +74,22 @@ test('FLOW-6 restock: add item, invalid quantity, restock, low badge', async ({ 
   await expect(row).toContainText('OK');
 });
 
-test('FLOW-7 configure service rate and soap mapping', async ({ page }) => {
+test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
   await login(page, OWNER, '/settings');
-  const rate = page.getByLabel('Rate per kg for Wash + soap');
-  await rate.fill('95');
-  await page.getByRole('button', { name: 'Save rate for Wash + soap' }).click();
-  await expect(page.getByText('Service saved.')).toBeVisible();
-  await expect(page.getByLabel('Rate per kg for Wash + soap')).toHaveValue('95.00');
-  await expect(page.getByLabel('Rate per kg for Self-service: dry only')).toHaveValue('40.00');
+  const price = page.getByLabel('Price per load for Drop-off: superwash');
+  await price.fill('240');
+  await page.getByRole('button', { name: 'Save price for Drop-off: superwash' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  await expect(page.getByLabel('Price per load for Drop-off: superwash')).toHaveValue('240.00');
+  await expect(
+    page.getByLabel('Price per load for Self-service: dry', { exact: true }),
+  ).toHaveValue('80.00');
+  await expect(page.getByLabel('Price for Dryer extension (drop-off)')).toHaveValue('25.00');
 
   await page.getByRole('tab', { name: 'Soap mapping' }).click();
-  await page.getByLabel('Service').selectOption({ label: 'Wash, dry, fold + soap' });
+  await page
+    .getByLabel('Service', { exact: true })
+    .selectOption({ label: 'Drop-off: standard wash' });
   await page.getByRole('button', { name: 'Add item' }).click();
   await page.getByRole('button', { name: 'Save mapping' }).click();
   await expect(page.getByText('Choose an item.')).toBeVisible();
@@ -95,7 +100,7 @@ test('FLOW-7 configure service rate and soap mapping', async ({ page }) => {
   await expect(page.getByText('Soap mapping saved.')).toBeVisible();
 });
 
-test('FLOW-2 create order: validation, live 7 kg preview, soap deducted', async ({ page }) => {
+test('FLOW-2 create order: validation, live per-load preview, soap deducted', async ({ page }) => {
   await login(page, OWNER, '/orders');
   await expect(page.getByText('No orders match these filters.')).toBeVisible();
   await page.getByRole('button', { name: 'New order' }).first().click();
@@ -107,7 +112,9 @@ test('FLOW-2 create order: validation, live 7 kg preview, soap deducted', async 
 
   await drawer.getByLabel('Customer name').fill('Maria Santos');
   await drawer.getByLabel('Phone (optional)').fill('09171234567');
-  await drawer.getByLabel('Service').selectOption({ label: 'Wash, dry, fold + soap · ₱120.00/kg' });
+  await drawer
+    .getByLabel('Service', { exact: true })
+    .selectOption({ label: 'Drop-off: standard wash · ₱220.00/load' });
   await expect(
     drawer.getByText('Soap is deducted automatically for this service.', { exact: false }),
   ).toBeVisible();
@@ -115,44 +122,59 @@ test('FLOW-2 create order: validation, live 7 kg preview, soap deducted', async 
   await drawer.getByRole('button', { name: 'Save order' }).click();
   await expect(drawer.getByText('Enter a weight from 0.01 to 200 kg.')).toBeVisible();
   await drawer.getByLabel('Weight (kg)').fill('5');
-  await expect(drawer.getByTestId('price-preview')).toHaveText('7.00 kg × ₱120.00 = ₱840.00');
+  await drawer.getByLabel('Loads', { exact: true }).fill('0');
+  await drawer.getByRole('button', { name: 'Save order' }).click();
+  await expect(drawer.getByText('Enter loads from 1 to 50.')).toBeVisible();
+  await drawer.getByLabel('Loads', { exact: true }).fill('3');
+  await drawer.getByLabel('Zonrox · ₱15.00').fill('2');
+  await expect(drawer.getByTestId('price-preview')).toHaveText(
+    '3 × ₱220.00 + 2 × Zonrox = ₱690.00',
+  );
   await drawer.getByRole('button', { name: 'Save order' }).click();
 
   await expect(page).toHaveURL(/\/orders\/1$/);
   await expect(page.getByRole('heading', { name: '#00001' })).toBeVisible();
-  await expect(page.getByTestId('balance')).toHaveText('₱840.00');
+  await expect(page.getByTestId('balance')).toHaveText('₱690.00');
+  await expect(page.getByText('2 × ₱15.00')).toBeVisible();
 
   await page.goto('/inventory');
   await expect(page.getByRole('row', { name: /Ariel powder/ })).toContainText('4.5');
 });
 
-test('FLOW-2 self-service order prices per kg with 7 kg minimum', async ({ page }) => {
+test('FLOW-2 self-service order with add-ons', async ({ page }) => {
   await login(page, STAFF, '/orders?new=1');
   const drawer = page.getByRole('dialog', { name: 'New order' });
   await drawer.getByLabel('Customer name').fill('Jun Cruz');
-  await drawer.getByLabel('Service').selectOption({ label: 'Self-service: dry only · ₱40.00/kg' });
+  await drawer
+    .getByLabel('Service', { exact: true })
+    .selectOption({ label: 'Self-service: wash + dry · ₱160.00/load' });
   await drawer.getByLabel('Weight (kg)').fill('7.5');
-  await expect(drawer.getByTestId('price-preview')).toHaveText('7.50 kg × ₱40.00 = ₱300.00');
+  await drawer.getByLabel('Liquid detergent · ₱15.00').fill('1');
+  await drawer.getByLabel('Fabcon · ₱15.00').fill('1');
+  await drawer.getByLabel('Dryer extension (self-service) · ₱35.00').fill('1');
+  await expect(drawer.getByTestId('price-preview')).toHaveText(
+    '1 × ₱160.00 + 1 × Liquid detergent + 1 × Fabcon + 1 × Dryer extension (self-service) = ₱225.00',
+  );
   await drawer.getByRole('button', { name: 'Save order' }).click();
   await expect(page).toHaveURL(/\/orders\/2$/);
-  await expect(page.getByTestId('balance')).toHaveText('₱300.00');
+  await expect(page.getByTestId('balance')).toHaveText('₱225.00');
 });
 
 test('FLOW-3 record payment: overpayment blocked, partial saved', async ({ page }) => {
   await login(page, STAFF, '/orders/1');
   await page.getByRole('button', { name: 'Add payment' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add payment' });
-  await expect(dialog.getByLabel('Amount (₱)')).toHaveValue('840.00');
+  await expect(dialog.getByLabel('Amount (₱)')).toHaveValue('690.00');
   await dialog.getByLabel('Amount (₱)').fill('900');
   await dialog.getByRole('button', { name: 'Save payment' }).click();
   await expect(
-    dialog.getByText('Amount is more than the remaining balance of ₱840.00.'),
+    dialog.getByText('Amount is more than the remaining balance of ₱690.00.'),
   ).toBeVisible();
   await dialog.getByLabel('Amount (₱)').fill('500');
   await dialog.getByLabel('GCash').check();
   await dialog.getByRole('button', { name: 'Save payment' }).click();
   await expect(page.getByText('Payment recorded.')).toBeVisible();
-  await expect(page.getByTestId('balance')).toHaveText('₱340.00');
+  await expect(page.getByTestId('balance')).toHaveText('₱190.00');
   await expect(page.getByText('Partial').first()).toBeVisible();
   // Staff cannot adjust or edit.
   await expect(page.getByRole('button', { name: 'Adjust price' })).toHaveCount(0);
@@ -176,7 +198,7 @@ test('FLOW-5 owner adjustment: below-paid blocked, discount saved, edit locked',
   await dialog.getByLabel('Amount (₱)').fill('-50');
   await dialog.getByRole('button', { name: 'Save adjustment' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByTestId('balance')).toHaveText('₱290.00');
+  await expect(page.getByTestId('balance')).toHaveText('₱140.00');
 });
 
 test('FLOW-4 update status forward; claimed hides actions; stale status shows 409', async ({
@@ -198,7 +220,7 @@ test('FLOW-4 update status forward; claimed hides actions; stale status shows 40
   await page.getByRole('button', { name: 'Mark Ready' }).click();
   await expect(page.getByText('Cannot change status from claimed to ready.')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Mark / })).toHaveCount(0);
-  await expect(page.getByTestId('balance')).toHaveText('₱290.00'); // claimed with utang is allowed
+  await expect(page.getByTestId('balance')).toHaveText('₱140.00'); // claimed with utang is allowed
 });
 
 test('FLOW-1 session expiry keeps the drawer input and returns after login', async ({
@@ -209,7 +231,7 @@ test('FLOW-1 session expiry keeps the drawer input and returns after login', asy
   await page.getByRole('button', { name: 'New order' }).first().click();
   const drawer = page.getByRole('dialog', { name: 'New order' });
   await drawer.getByLabel('Customer name').fill('Kept Name');
-  await drawer.getByLabel('Service').selectOption({ index: 1 });
+  await drawer.getByLabel('Service', { exact: true }).selectOption({ index: 1 });
   await drawer.getByLabel('Weight (kg)').fill('3');
   await context.clearCookies();
   await drawer.getByRole('button', { name: 'Save order' }).click();
@@ -231,7 +253,7 @@ test('Dashboard, reports and staff render with data', async ({ page }) => {
   await expect(page.getByRole('table', { name: 'Sales by period' })).toBeVisible();
 
   await page.goto('/reports?tab=utang');
-  await expect(page.getByRole('row', { name: /Maria Santos/ })).toContainText('₱290.00');
+  await expect(page.getByRole('row', { name: /Maria Santos/ })).toContainText('₱140.00');
 
   await page.goto('/staff');
   await page.getByRole('button', { name: 'Add staff' }).first().click();

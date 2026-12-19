@@ -19,7 +19,15 @@ import {
   Toggle,
   cx,
 } from '../components/ui';
-import { api, errorMessage, qk, type Item, type Service, type Settings } from '../lib/api';
+import {
+  api,
+  errorMessage,
+  qk,
+  type Addon,
+  type Item,
+  type Service,
+  type Settings,
+} from '../lib/api';
 import { cacheShopName } from '../lib/auth';
 import { centavosInput, dateTime, milliInput, parseCentavos, parseMilli } from '../lib/format';
 import { useTheme, type ThemeChoice } from '../lib/theme';
@@ -80,71 +88,114 @@ export function SettingsPage() {
 
 function ServicesTab() {
   const services = useServices();
-  if (services.isPending) return <SkeletonRows rows={7} />;
+  const addons = useQuery({ queryKey: qk.addons, queryFn: () => api<Addon[]>('GET', '/addons') });
+  if (services.isPending || addons.isPending) return <SkeletonRows rows={7} />;
   if (services.isError)
     return <ErrorState message={errorMessage(services.error)} onRetry={() => services.refetch()} />;
+  if (addons.isError)
+    return <ErrorState message={errorMessage(addons.error)} onRetry={() => addons.refetch()} />;
   return (
-    <ul className="flex flex-col gap-2" aria-label="Services and rates">
-      {services.data.map((s) => (
-        <ServiceRow key={`${s.id}-${s.rateCentavosPerKg}-${s.isActive}`} service={s} />
-      ))}
-    </ul>
+    <div className="flex flex-col gap-6">
+      <ul className="flex flex-col gap-2" aria-label="Services and prices">
+        {services.data.map((s) => (
+          <PriceRow
+            key={`${s.id}-${s.pricePerLoadCentavos}-${s.isActive}`}
+            name={s.name}
+            sub={s.includesSoap ? 'Includes soap' : 'No soap'}
+            price={s.pricePerLoadCentavos}
+            isActive={s.isActive}
+            label="Price per load"
+            path={`/services/${s.id}`}
+            field="pricePerLoadCentavos"
+            queryKey={qk.services}
+          />
+        ))}
+      </ul>
+      <ul className="flex flex-col gap-2" aria-label="Add-ons and prices">
+        {addons.data.map((a) => (
+          <PriceRow
+            key={`${a.id}-${a.priceCentavos}-${a.isActive}`}
+            name={a.name}
+            sub="Add-on"
+            price={a.priceCentavos}
+            isActive={a.isActive}
+            label="Price"
+            path={`/addons/${a.id}`}
+            field="priceCentavos"
+            queryKey={qk.addons}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }
 
-/** Rate edits need an explicit Save (the confirm step); the active switch saves at once. */
-function ServiceRow({ service: s }: { service: Service }) {
-  const [rate, setRate] = useState(centavosInput(s.rateCentavosPerKg));
+/** Price edits need an explicit Save (the confirm step); the active switch saves at once. */
+function PriceRow({
+  name,
+  sub,
+  price,
+  isActive,
+  label,
+  path,
+  field,
+  queryKey,
+}: {
+  name: string;
+  sub: string;
+  price: number;
+  isActive: boolean;
+  label: string;
+  path: string;
+  field: 'pricePerLoadCentavos' | 'priceCentavos';
+  queryKey: readonly string[];
+}) {
+  const [rate, setRate] = useState(centavosInput(price));
   const [error, setError] = useState<string | null>(null);
   const qc = useQueryClient();
   const toast = useToast();
   const save = useMutation({
-    mutationFn: (patch: { rateCentavosPerKg?: number; isActive?: boolean }) =>
-      api('PATCH', `/services/${s.id}`, patch),
+    mutationFn: (patch: Record<string, number | boolean>) => api('PATCH', path, patch),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: qk.services });
-      toast('Service saved.');
+      qc.invalidateQueries({ queryKey });
+      toast('Saved.');
     },
     onError: (e) => setError(errorMessage(e)),
   });
   const parsed = parseCentavos(rate);
-  const dirty = parsed !== s.rateCentavosPerKg;
+  const dirty = parsed !== price;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (parsed === null || parsed <= 0) return setError('Rate must be more than zero.');
+    if (parsed === null || parsed <= 0) return setError('Price must be more than zero.');
     setError(null);
-    save.mutate({ rateCentavosPerKg: parsed });
+    save.mutate({ [field]: parsed });
   };
 
   return (
     <li className="rounded-lg border border-border bg-surface p-4">
       <form onSubmit={submit} noValidate className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
-          <div className="font-medium break-words">{s.name}</div>
-          <div className="text-sm text-muted">{s.includesSoap ? 'Includes soap' : 'No soap'}</div>
+          <div className="font-medium break-words">{name}</div>
+          <div className="text-sm text-muted">{sub}</div>
         </div>
-        <Field label="Rate per kg" error={error} className="sm:w-40">
+        <Field label={label} error={error} className="sm:w-40">
           {(a) => (
             <Input
               {...a}
               inputMode="decimal"
               value={rate}
               onChange={(e) => setRate(e.target.value)}
-              aria-label={`Rate per kg for ${s.name}`}
+              aria-label={`${label} for ${name}`}
             />
           )}
         </Field>
         {dirty && (
           <div className="flex gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setRate(centavosInput(s.rateCentavosPerKg))}
-            >
+            <Button variant="ghost" size="sm" onClick={() => setRate(centavosInput(price))}>
               Cancel
             </Button>
-            <SubmitButton size="sm" loading={save.isPending} aria-label={`Save rate for ${s.name}`}>
+            <SubmitButton size="sm" loading={save.isPending} aria-label={`Save price for ${name}`}>
               Save
             </SubmitButton>
           </div>
@@ -152,7 +203,7 @@ function ServiceRow({ service: s }: { service: Service }) {
         <div className="sm:w-28">
           <Toggle
             label="Active"
-            checked={s.isActive}
+            checked={isActive}
             disabled={save.isPending}
             onChange={(v) => save.mutate({ isActive: v })}
           />

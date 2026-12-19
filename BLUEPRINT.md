@@ -26,9 +26,9 @@ Offline-first laundry shop sales tracker. This file is the brain of the app: pro
 | A3 | Assumption | Currency is PHP (₱); timezone is Asia/Manila; day boundaries follow Manila time | 1, 2, 4 | Wrong day grouping in analytics |
 | A4 | Constraint | The store PC is on during shop hours; remote access dies when the PC is off | 2, 5 | Owner cannot view remotely while PC is off |
 | A5 | Constraint | Postgres/Neon is not used in v1; nightly backup goes to Cloudflare R2 | 2, 5 | Adding Postgres later needs a new sync phase |
-| A6 | Assumption | Minimum charge is 7 kg per order for every service | 1, 2, 4 | Prices below 7 kg would be wrong |
+| A6 | Superseded (2026-12-19) | Minimum charge is 7 kg per order for every service. Replaced by per-load pricing (MIG-10); `charged_weight_g` is still stored but not priced | 1, 2, 4 | — |
 | A7 | Assumption | Weight is entered to 0.01 kg (10 g); totals round to the nearest centavo | 1, 2 | Price differs by a few centavos |
-| A8 | Assumption | Service rates are seeded with example values; owner replaces them before go-live | 2, 4 | Wrong prices until edited |
+| A8 | Resolved (2026-12-19) | Real shop prices supplied by owner: price per load × loads + add-ons (MIG-10, MIG-11); example per-kg services deactivated | 2, 4 | — |
 | A9 | Constraint | Soap quantities per service are supplied by the owner before go-live; an empty mapping deducts nothing | 1, 4 | Stock does not deduct until mapping is filled |
 | A10 | Assumption | Staff permission keys: create order, update status, record payment, view inventory, manage inventory, view analytics. Defaults: first four on, last two off | 1, 2, 4 | Access too wide or too narrow; owner can toggle |
 | A11 | Constraint | Sale date = order creation date; cash collected = payment date; they are reported separately | 1, 2, 4 | Mixing them would distort the graph |
@@ -2398,6 +2398,8 @@ Enforcement is application-level: session middleware resolves the user; permissi
 | MIG-7 | 0007 | create_settings | TBL-11 | none | Yes |
 | MIG-8 | 0008 | seed_services_settings | 7 services, default settings | MIG-3, MIG-7 | Yes |
 | MIG-9 | 0009 | seed_self_service | 5 self-service services (customer washes, dries, folds) | MIG-8 | Yes |
+| MIG-10 | 0010 | per_load_pricing | Rename `rate_centavos_per_kg` → `price_centavos_per_load` (services, orders); add `orders.loads`; tables `addons`, `order_addons` (name/price snapshot) | MIG-9 | Yes |
+| MIG-11 | 0011 | seed_shop_prices | Owner's real prices: 7 per-load services, 5 add-ons; deactivates the 12 example services | MIG-10 | Yes |
 
 ---
 
@@ -2405,7 +2407,27 @@ Enforcement is application-level: session middleware resolves the user; permissi
 
 ### 10.1 Reference Data (every environment)
 
-Services (A8: example rates, owner replaces before go-live):
+**Superseded 2026-12-19 by MIG-11 (live prices below).** Drop-off includes liquid detergent, fabcon, dry and fold. Self-service "wash + dry" = wash ₱80 + dry ₱80.
+
+| Service (per load) | includes_soap | price_centavos_per_load |
+|---|---|---|
+| Drop-off: standard wash | 1 | 22000 |
+| Drop-off: superwash | 1 | 23500 |
+| Self-service: wash | 0 | 8000 |
+| Self-service: wash + dry | 0 | 16000 |
+| Self-service: superwash | 0 | 9500 |
+| Self-service: superwash + dry | 0 | 17500 |
+| Self-service: dry | 0 | 8000 |
+
+| Add-on (per qty) | price_centavos |
+|---|---|
+| Liquid detergent | 1500 |
+| Fabcon | 1500 |
+| Zonrox | 1500 |
+| Dryer extension (self-service) | 3500 |
+| Dryer extension (drop-off) | 2500 |
+
+Original example services (MIG-8/MIG-9, now inactive):
 
 | # | Name | includes_soap | rate_centavos_per_kg | sort_order |
 |---|---|---|---|---|
@@ -3263,7 +3285,7 @@ Use the original blueprint Section 7 process: describe, impact check (stop), upd
 
 ## Pre-Launch Inputs Needed From Owner
 
-1. Final rates per kg for the 7 services (A8).
+1. ~~Final rates per kg for the 7 services (A8).~~ Done 2026-12-19: per-load prices + add-ons (MIG-11).
 2. Soap items list with units, thresholds, and starting stock (A9, US-11).
 3. Soap quantity per service per load (A9, US-12).
 4. Shop name and optional address and phone for Settings.

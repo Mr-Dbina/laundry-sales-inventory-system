@@ -72,6 +72,7 @@ export const qk = {
   orders: (params: object) => ['orders', params] as const,
   order: (id: number) => ['order', id] as const,
   services: ['services'] as const,
+  addons: ['addons'] as const,
   items: (includeArchived: boolean) => ['items', includeArchived] as const,
   summary: (date: string) => ['summary', date] as const,
   series: (period: string) => ['series', period] as const,
@@ -107,8 +108,8 @@ export type OrderSummary = {
 export type Order = OrderSummary & {
   serviceId: number;
   includesSoap: boolean;
-  chargedWeightG: number;
-  rateCentavosPerKg: number;
+  loads: number;
+  pricePerLoadCentavos: number;
   baseCentavos: number;
   note: string | null;
   createdBy: number;
@@ -116,8 +117,11 @@ export type Order = OrderSummary & {
   updatedAt: string;
 };
 
+export type OrderAddon = { addonId: number; addonName: string; priceCentavos: number; qty: number };
+
 export type OrderDetail = {
   order: Order;
+  addons: OrderAddon[];
   adjustments: {
     id: number;
     amountCentavos: number;
@@ -152,7 +156,7 @@ export type Page<T> = {
 export type Service = {
   id: number;
   name: string;
-  rateCentavosPerKg: number;
+  pricePerLoadCentavos: number;
   includesSoap: boolean;
   isActive: boolean;
   sortOrder: number;
@@ -163,6 +167,14 @@ export type Service = {
     itemActive: boolean;
     qtyMilli: number;
   }[];
+};
+
+export type Addon = {
+  id: number;
+  name: string;
+  priceCentavos: number;
+  isActive: boolean;
+  sortOrder: number;
 };
 
 export type Item = {
