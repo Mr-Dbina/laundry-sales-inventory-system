@@ -135,6 +135,7 @@ describe('SEC-8 access control', () => {
     ['POST', '/services', { name: 'X', pricePerLoadCentavos: 100 }],
     ['PATCH', '/services/13', { pricePerLoadCentavos: 1 }],
     ['PUT', '/services/13/consumables', { items: [] }],
+    ['PUT', '/addons/1/consumables', { items: [] }],
     ['PATCH', '/orders/1', { weightG: 1000 }],
     ['POST', '/orders/1/adjustments', { amountCentavos: -100, reason: 'x' }],
   ];

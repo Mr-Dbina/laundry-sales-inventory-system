@@ -127,26 +127,31 @@ export function OrderDetailPage({ user }: { user: User }) {
           </Card>
 
           <Card title="Status">
-            <ol className="mb-4 grid grid-cols-4 gap-1" aria-label="Order status">
+            <ol className="mb-4 grid grid-cols-4" aria-label="Order status">
               {ORDER_STATUSES.map((s, i) => (
                 <li
                   key={s}
                   aria-current={i === currentIdx ? 'step' : undefined}
-                  className="flex flex-col items-center gap-1 text-center text-sm"
+                  className={cx(
+                    'relative flex flex-col items-center gap-1.5 text-center text-sm font-semibold',
+                    // Gold progress line from the previous step.
+                    i > 0 &&
+                      'before:absolute before:top-[15px] before:right-1/2 before:h-0.5 before:w-full',
+                    i > 0 && (i <= currentIdx ? 'before:bg-gold' : 'before:bg-border'),
+                    i <= currentIdx ? 'text-text' : 'text-muted',
+                  )}
                 >
                   <span
                     className={cx(
-                      'flex size-8 items-center justify-center rounded-full border',
-                      i < currentIdx && 'border-accent bg-accent/20',
-                      i === currentIdx && 'border-accent-solid bg-accent-solid text-on-accent',
-                      i > currentIdx && 'border-border text-muted',
+                      'relative z-[1] flex size-[30px] items-center justify-center rounded-full border',
+                      i <= currentIdx
+                        ? 'border-gold bg-gold text-ink'
+                        : 'border-border bg-surface-2 text-muted',
                     )}
                   >
                     {i < currentIdx ? <Check aria-hidden className="size-4" /> : i + 1}
                   </span>
-                  <span className={cx(i === currentIdx ? 'font-semibold' : 'text-muted')}>
-                    {STATUS_LABEL[s]}
-                  </span>
+                  <span>{STATUS_LABEL[s]}</span>
                 </li>
               ))}
             </ol>

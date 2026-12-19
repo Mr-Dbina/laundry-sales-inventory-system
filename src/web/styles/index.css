@@ -19,22 +19,32 @@
   --color-danger: var(--danger);
   --color-danger-text: var(--danger-text);
   --color-overlay: var(--overlay);
+  --color-info: var(--bl);
+  --color-gold: var(--gold);
+  --color-ink: var(--ink);
+  --color-navy: var(--navy);
+  --color-blue: var(--blue);
 }
 
+/* Manrope is used when installed locally; no web font is fetched (CSP default-src 'self',
+   offline-first), so most devices fall back to the system UI font. */
 body {
   font-size: 15px;
   background: var(--bg);
   color: var(--text);
-  line-height: 1.6;
+  line-height: 1.5;
   font-family:
-    ui-sans-serif,
+    Manrope,
     system-ui,
     -apple-system,
     'Segoe UI',
     Roboto,
-    'Helvetica Neue',
-    Arial,
     sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1 {
+  letter-spacing: -0.4px;
 }
 
 .num {
@@ -42,7 +52,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-text);
+  outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
 

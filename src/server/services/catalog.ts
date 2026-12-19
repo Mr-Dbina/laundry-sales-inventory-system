@@ -1,6 +1,12 @@
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Orm } from '../db/orm.js';
-import { addons, inventoryItems, serviceConsumables, services } from '../db/schema.js';
+import {
+  addonConsumables,
+  addons,
+  inventoryItems,
+  serviceConsumables,
+  services,
+} from '../db/schema.js';
 import { AppError } from '../errors.js';
 import { writeAudit } from './audit.js';
 
@@ -105,6 +111,20 @@ export function updateService(orm: Orm, actorId: number, id: number, patch: Serv
   });
 }
 
+/** A new item must be active; an archived item that is already mapped may stay (FAIL-18). */
+function assertMappable(orm: Orm, items: { itemId: number }[], before: { itemId: number }[]) {
+  const mapped = new Set(before.map((m) => m.itemId));
+  const ids = items.map((i) => i.itemId);
+  const found = ids.length
+    ? orm.select().from(inventoryItems).where(inArray(inventoryItems.id, ids)).all()
+    : [];
+  for (const id of ids) {
+    const item = found.find((f) => f.id === id);
+    if (!item || (!item.isActive && !mapped.has(id)))
+      throw new AppError('ITEM_NOT_FOUND', 404, 'Inventory item not found.', [{ itemId: id }]);
+  }
+}
+
 /** API-11: replaces the mapping in one transaction. A new item must be active; an archived
  *  item that is already mapped may stay (FAIL-18). */
 export function setConsumables(
@@ -117,16 +137,7 @@ export function setConsumables(
     const t = tx as Orm;
     getService(t, serviceId);
     const before = consumablesOf(t, serviceId);
-    const mapped = new Set(before.map((m) => m.itemId));
-    const ids = items.map((i) => i.itemId);
-    const found = ids.length
-      ? t.select().from(inventoryItems).where(inArray(inventoryItems.id, ids)).all()
-      : [];
-    for (const id of ids) {
-      const item = found.find((f) => f.id === id);
-      if (!item || (!item.isActive && !mapped.has(id)))
-        throw new AppError('ITEM_NOT_FOUND', 404, 'Inventory item not found.', [{ itemId: id }]);
-    }
+    assertMappable(t, items, before);
     t.delete(serviceConsumables).where(eq(serviceConsumables.serviceId, serviceId)).run();
     if (items.length)
       t.insert(serviceConsumables)
@@ -151,14 +162,58 @@ const toAddon = (a: AddonRow) => ({
   sortOrder: a.sortOrder,
 });
 
-/** Active and inactive add-ons, by sort order then name. */
+function addonConsumablesOf(orm: Orm, addonId: number) {
+  return orm
+    .select({
+      itemId: addonConsumables.itemId,
+      itemName: inventoryItems.name,
+      unit: inventoryItems.unit,
+      itemActive: inventoryItems.isActive,
+      qtyMilli: addonConsumables.qtyMilli,
+    })
+    .from(addonConsumables)
+    .innerJoin(inventoryItems, eq(inventoryItems.id, addonConsumables.itemId))
+    .where(eq(addonConsumables.addonId, addonId))
+    .orderBy(asc(inventoryItems.name))
+    .all();
+}
+
+/** Active and inactive add-ons, by sort order then name, with the stock each one uses. */
 export function listAddons(orm: Orm) {
   return orm
     .select()
     .from(addons)
     .orderBy(asc(addons.sortOrder), asc(addons.name))
     .all()
-    .map(toAddon);
+    .map((a) => ({ ...toAddon(a), consumables: addonConsumablesOf(orm, a.id) }));
+}
+
+/** Owner sets the stock one add-on uses per qty (default 100 milli = 0.1 unit). Replaces the
+ *  mapping in one transaction, like setConsumables. */
+export function setAddonConsumables(
+  orm: Orm,
+  actorId: number,
+  addonId: number,
+  items: { itemId: number; qtyMilli: number }[],
+) {
+  return orm.transaction((tx) => {
+    const t = tx as Orm;
+    if (!t.select({ id: addons.id }).from(addons).where(eq(addons.id, addonId)).get())
+      throw new AppError('ADDON_NOT_FOUND', 404, 'Add-on not found.');
+    const before = addonConsumablesOf(t, addonId);
+    assertMappable(t, items, before);
+    t.delete(addonConsumables).where(eq(addonConsumables.addonId, addonId)).run();
+    if (items.length)
+      t.insert(addonConsumables)
+        .values(items.map((i) => ({ addonId, ...i })))
+        .run();
+    // Same audit shortcut as updateAddon: logged under entity 'service'.
+    writeAudit(t, actorId, 'addon.consumables_set', 'service', addonId, {
+      old: before.map(({ itemId, qtyMilli }) => ({ itemId, qtyMilli })),
+      new: items,
+    });
+    return { addonId, consumables: addonConsumablesOf(t, addonId) };
+  });
 }
 
 /** Owner changes an add-on price or hides it. Old orders keep their snapshot. */

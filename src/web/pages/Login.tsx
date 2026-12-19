@@ -2,7 +2,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useLocation, type Location } from 'react-router-dom';
-import { Alert, Field, Input, PasswordInput, SubmitButton } from '../components/ui';
+import { Alert, Field, Input, Logo, PasswordInput, SubmitButton } from '../components/ui';
 import { api, errorMessage, qk, type User } from '../lib/api';
 import { cachedShopName } from '../lib/auth';
 
@@ -34,8 +34,10 @@ export function LoginPage() {
 
   return (
     <main className="flex min-h-dvh items-center justify-center p-4">
-      <div className="w-full max-w-[380px] rounded-xl border border-border bg-surface p-4 sm:p-6">
-        <h1 className="mb-6 text-2xl font-semibold break-words">{cachedShopName()}</h1>
+      <div className="w-full max-w-[380px] rounded-[14px] border border-border bg-surface p-5 sm:p-7">
+        <Logo className="mx-auto mb-3" />
+        <h1 className="text-center text-2xl font-bold break-words">{cachedShopName()}</h1>
+        <p className="mb-6 text-center text-muted">Sign in to LaundryTrack</p>
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           {state?.expired && !login.isError && (
             <Alert tone="warning">Session expired. Please sign in again.</Alert>

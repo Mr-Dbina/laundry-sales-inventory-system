@@ -118,6 +118,20 @@ export const orderAddons = sqliteTable(
   (t) => [primaryKey({ columns: [t.orderId, t.addonId] })],
 );
 
+export const addonConsumables = sqliteTable(
+  'addon_consumables',
+  {
+    addonId: integer('addon_id')
+      .notNull()
+      .references(() => addons.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    itemId: integer('item_id')
+      .notNull()
+      .references(() => inventoryItems.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    qtyMilli: integer('qty_milli').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.addonId, t.itemId] })],
+);
+
 export const orderAdjustments = sqliteTable('order_adjustments', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   orderId: integer('order_id')

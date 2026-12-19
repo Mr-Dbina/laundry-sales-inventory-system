@@ -7,6 +7,7 @@ import { SalesChart } from '../components/SalesChart';
 import {
   Button,
   Card,
+  Chip,
   EmptyState,
   ErrorState,
   Skeleton,
@@ -14,9 +15,18 @@ import {
   StatusChip,
   cx,
 } from '../components/ui';
-import { api, errorMessage, qk, qs, type Series, type Summary, type User } from '../lib/api';
+import {
+  api,
+  errorMessage,
+  qk,
+  qs,
+  type Item,
+  type Series,
+  type Summary,
+  type User,
+} from '../lib/api';
 import { can, isOwner } from '../lib/auth';
-import { manilaToday, orderNo, peso } from '../lib/format';
+import { manilaToday, orderNo, peso, qty, stockWithLoads } from '../lib/format';
 import { useOpenNewOrder } from './NewOrder';
 
 const PERIODS = [
@@ -210,13 +220,7 @@ export function DashboardPage({ user }: { user: User }) {
             </Card>
             {isOwner(user) && (
               <Card title="Low stock">
-                <Link
-                  to="/inventory"
-                  className="flex min-h-11 items-baseline gap-2 rounded-lg hover:underline"
-                >
-                  <span className="num text-2xl font-bold">{s.lowStockCount}</span>
-                  <span className="text-muted">{s.lowStockCount === 1 ? 'item' : 'items'}</span>
-                </Link>
+                <LowStock count={s.lowStockCount} />
               </Card>
             )}
             <Card title="Recent orders">
@@ -240,6 +244,47 @@ export function DashboardPage({ user }: { user: User }) {
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+/** Owner card: each low item with stock and the loads it still covers. */
+function LowStock({ count }: { count: number }) {
+  const items = useQuery({
+    queryKey: qk.items(false),
+    queryFn: () => api<Item[]>('GET', '/inventory-items'),
+    enabled: count > 0,
+  }).data?.filter((i) => i.isLow);
+  return (
+    <>
+      <p className="text-muted">
+        <span className="num">{count}</span> {count === 1 ? 'item' : 'items'} at or below threshold
+      </p>
+      {!!items?.length && (
+        <ul className="mt-2 divide-y divide-border">
+          {items.map((i) => (
+            <li key={i.id} className="flex items-center justify-between gap-3 py-2">
+              <span className="min-w-0">
+                <b className="block truncate">{i.name}</b>
+                <small className="num text-muted">
+                  {stockWithLoads(i)}, low at {qty(i.lowStockThresholdMilli)} {i.unit}
+                </small>
+              </span>
+              {i.quantityMilli < 0 ? (
+                <Chip tone="danger">Negative</Chip>
+              ) : (
+                <Chip tone="warning">Low</Chip>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link
+        to="/inventory"
+        className="mt-1 inline-flex min-h-11 items-center font-semibold text-accent-text hover:underline"
+      >
+        Restock inventory
+      </Link>
     </>
   );
 }

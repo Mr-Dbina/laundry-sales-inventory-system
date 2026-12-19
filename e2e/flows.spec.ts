@@ -87,15 +87,25 @@ test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
   await expect(page.getByLabel('Price for Dryer extension (drop-off)')).toHaveValue('25.00');
 
   await page.getByRole('tab', { name: 'Soap mapping' }).click();
-  await page
-    .getByLabel('Service', { exact: true })
-    .selectOption({ label: 'Drop-off: standard wash' });
+  const target = page.getByLabel('Service or add-on');
+  await target.selectOption({ label: 'Drop-off: standard wash' });
   await page.getByRole('button', { name: 'Add item' }).click();
   await page.getByRole('button', { name: 'Save mapping' }).click();
   await expect(page.getByText('Choose an item.')).toBeVisible();
   await expect(page.getByText('Quantity must be more than zero.')).toBeVisible();
   await page.getByLabel('Item', { exact: true }).selectOption({ label: 'Ariel powder' });
-  await page.getByLabel('Quantity (kg)').fill('0.5');
+  await page.getByLabel('Per load (kg)').fill('0.5');
+  await page.getByRole('button', { name: 'Save mapping' }).click();
+  await expect(page.getByText('Soap mapping saved.')).toBeVisible();
+  await expect(page.getByText('0.500 unit/load = 2 loads per unit')).toBeVisible();
+
+  // Add-on: each Zonrox sold uses 0.1 (1:10).
+  await target.selectOption({ label: 'Zonrox' });
+  await page.getByRole('button', { name: 'Add item' }).click();
+  await page.getByLabel('Item', { exact: true }).selectOption({ label: 'Ariel powder' });
+  await page.getByLabel('Per add-on (kg)').fill('0.1');
+  await expect(page.getByText('0.100 unit/add-on = 10 add-ons per unit')).toBeVisible();
+  await expect(page.getByText('Soap mapping saved.')).toBeHidden(); // first toast gone (4 s)
   await page.getByRole('button', { name: 'Save mapping' }).click();
   await expect(page.getByText('Soap mapping saved.')).toBeVisible();
 });
@@ -137,8 +147,9 @@ test('FLOW-2 create order: validation, live per-load preview, soap deducted', as
   await expect(page.getByTestId('balance')).toHaveText('₱690.00');
   await expect(page.getByText('2 × ₱15.00')).toBeVisible();
 
+  // 5 kg - 3 loads × 0.5 - 2 Zonrox × 0.1 = 3.3 kg; at 0.5 per load that covers 6 loads.
   await page.goto('/inventory');
-  await expect(page.getByRole('row', { name: /Ariel powder/ })).toContainText('4.5');
+  await expect(page.getByRole('row', { name: /Ariel powder/ })).toContainText('3.3 kg · ~6 loads');
 });
 
 test('FLOW-2 self-service order with add-ons', async ({ page }) => {

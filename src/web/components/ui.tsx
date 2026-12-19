@@ -46,7 +46,7 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50',
         size === 'md' ? 'min-h-11 px-4 sm:min-h-10' : 'min-h-11 px-3 text-sm sm:min-h-8',
         variants[variant],
         className,
@@ -204,7 +204,7 @@ export function Card({
 }) {
   return (
     <section
-      className={cx('min-w-0 rounded-lg border border-border bg-surface p-4 sm:p-6', className)}
+      className={cx('min-w-0 rounded-[14px] border border-border bg-surface p-4 sm:p-5', className)}
     >
       {(title || action) && (
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -218,10 +218,11 @@ export function Card({
 }
 
 // ---- CMP-9 Status chips: always text + color ----
-type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'muted';
+type Tone = 'neutral' | 'accent' | 'info' | 'success' | 'warning' | 'danger' | 'muted';
 const dot: Record<Tone, string> = {
   neutral: 'bg-text',
   accent: 'bg-accent',
+  info: 'bg-info',
   success: 'bg-success',
   warning: 'bg-warning',
   danger: 'bg-danger',
@@ -230,6 +231,7 @@ const dot: Record<Tone, string> = {
 const tint: Record<Tone, string> = {
   neutral: 'bg-surface-2',
   accent: 'bg-accent/15',
+  info: 'bg-info/15',
   success: 'bg-success/15',
   warning: 'bg-warning/15',
   danger: 'bg-danger/15',
@@ -257,10 +259,10 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   claimed: 'Claimed',
 };
 const STATUS_TONE: Record<OrderStatus, Tone> = {
-  received: 'neutral',
-  washing: 'accent',
+  received: 'muted',
+  washing: 'info',
   ready: 'success',
-  claimed: 'muted',
+  claimed: 'accent',
 };
 export const StatusChip = ({ status }: { status: OrderStatus }) => (
   <Chip tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Chip>
@@ -273,6 +275,19 @@ const PAY: Record<PaymentState, [Tone, string]> = {
 };
 export const PaymentChip = ({ state }: { state: PaymentState }) => (
   <Chip tone={PAY[state][0]}>{PAY[state][1]}</Chip>
+);
+
+/** A&A badge: gold initials on navy with the blue wave along the bottom. */
+export const Logo = ({ className }: { className?: string }) => (
+  <span
+    aria-hidden
+    className={cx(
+      'relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-navy text-[15px] font-extrabold text-gold after:absolute after:-inset-x-1 after:-bottom-[5px] after:h-[11px] after:rounded-[50%] after:bg-blue',
+      className,
+    )}
+  >
+    A&amp;A
+  </span>
 );
 
 // ---- CMP-7 inline alerts ----

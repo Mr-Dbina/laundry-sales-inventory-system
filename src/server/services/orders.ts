@@ -9,6 +9,7 @@ import {
 } from '../../shared/pricing.js';
 import type { Orm } from '../db/orm.js';
 import {
+  addonConsumables,
   addons,
   inventoryItems,
   inventoryMovements,
@@ -175,23 +176,32 @@ export function createOrder(orm: Orm, actorId: number, input: CreateOrderInput) 
     saveAddons(t, order.id, lines);
 
     // A9: no mapping, no deduction. A14: stock may go negative so a sale never blocks.
-    const mapping = t
+    // Service items deduct per load; add-on items per add-on qty. Same item: one movement.
+    const use = new Map<number, number>();
+    const add = (itemId: number, milli: number) => use.set(itemId, (use.get(itemId) ?? 0) + milli);
+    for (const m of t
       .select()
       .from(serviceConsumables)
       .where(eq(serviceConsumables.serviceId, service.id))
-      .all();
-    for (const m of mapping) {
+      .all())
+      add(m.itemId, m.qtyMilli * loads);
+    const addonIds = lines.map((l) => l.addonId);
+    if (addonIds.length)
+      for (const m of t
+        .select()
+        .from(addonConsumables)
+        .where(inArray(addonConsumables.addonId, addonIds))
+        .all())
+        add(m.itemId, m.qtyMilli * lines.find((l) => l.addonId === m.addonId)!.qty);
+    for (const [itemId, milli] of use) {
       t.update(inventoryItems)
-        .set({
-          quantityMilli: sql`${inventoryItems.quantityMilli} - ${m.qtyMilli}`,
-          updatedAt: now,
-        })
-        .where(eq(inventoryItems.id, m.itemId))
+        .set({ quantityMilli: sql`${inventoryItems.quantityMilli} - ${milli}`, updatedAt: now })
+        .where(eq(inventoryItems.id, itemId))
         .run();
       t.insert(inventoryMovements)
         .values({
-          itemId: m.itemId,
-          deltaMilli: -m.qtyMilli,
+          itemId,
+          deltaMilli: -milli,
           reason: 'sale',
           orderId: order.id,
           createdBy: actorId,

@@ -109,7 +109,7 @@ describe('POST /orders (API-18)', () => {
     expect(count('orders')).toBe(1);
   });
 
-  it('TEST-9: deducts mapped soap in the same transaction and logs movements', async () => {
+  it('TEST-9: deducts mapped soap per load in the same transaction and logs movements', async () => {
     const now = new Date().toISOString();
     t.db
       .prepare(
@@ -122,17 +122,17 @@ describe('POST /orders (API-18)', () => {
         `INSERT INTO service_consumables (service_id, item_id, qty_milli) VALUES (13, 1, 2000), (13, 2, 750)`,
       )
       .run();
-    const { body } = await create();
+    const { body } = await create(); // 4 loads
     expect(
       t.db.prepare(`SELECT name, quantity_milli AS q FROM inventory_items ORDER BY id`).all(),
     ).toEqual([
-      { name: 'Detergent', q: 8000 },
-      { name: 'Fabcon', q: -250 }, // A14: negative allowed, sale not blocked
+      { name: 'Detergent', q: 2000 },
+      { name: 'Fabcon', q: -2500 }, // A14: negative allowed, sale not blocked
     ]);
     const detail = await json(await t.request('GET', `/orders/${body.data.id}`, undefined, staff));
     expect(detail.data.movements).toMatchObject([
-      { itemName: 'Detergent', deltaMilli: -2000 },
-      { itemName: 'Fabcon', deltaMilli: -750 },
+      { itemName: 'Detergent', deltaMilli: -8000 },
+      { itemName: 'Fabcon', deltaMilli: -3000 },
     ]);
   });
 

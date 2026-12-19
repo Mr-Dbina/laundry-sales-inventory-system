@@ -1,3 +1,4 @@
+import { DEFAULT_MILLI_PER_LOAD, estimatedLoads } from '../../shared/inventory';
 // Integer-only money and weight helpers (ADR-4). The API sends centavos, grams and
 // milli-units; floats are never used for money.
 
@@ -30,6 +31,16 @@ export function qty(milli: number): string {
 
 /** Parses a decimal string into an integer at `scale` decimals, or null when invalid.
  *  parseScaled("1,234.5", 2) → 123450. Never touches floats. */
+/** Stock with the loads it still covers: "12.5 L · ~125 loads". */
+export const stockWithLoads = (i: {
+  quantityMilli: number;
+  unit: string;
+  perLoadMilli?: number | null;
+}) => {
+  const n = estimatedLoads(i.quantityMilli, i.perLoadMilli ?? DEFAULT_MILLI_PER_LOAD);
+  return `${qty(i.quantityMilli)} ${i.unit} · ~${group(n)} ${n === 1 ? 'load' : 'loads'}`;
+};
+
 export function parseScaled(
   input: string,
   scale: number,

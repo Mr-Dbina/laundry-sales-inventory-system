@@ -217,65 +217,115 @@ type MapRow = { itemId: string; qty: string };
 
 function SoapTab() {
   const services = useServices();
+  const addons = useQuery({ queryKey: qk.addons, queryFn: () => api<Addon[]>('GET', '/addons') });
   const items = useQuery({
     queryKey: qk.items(false),
     queryFn: () => api<Item[]>('GET', '/inventory-items'),
   });
-  const [serviceId, setServiceId] = useState('');
-  if (services.isPending || items.isPending) return <SkeletonRows rows={3} />;
-  if (services.isError)
-    return <ErrorState message={errorMessage(services.error)} onRetry={() => services.refetch()} />;
-  if (items.isError)
-    return <ErrorState message={errorMessage(items.error)} onRetry={() => items.refetch()} />;
-  const service = services.data.find((s) => String(s.id) === serviceId) ?? services.data[0];
+  const [pick, setPick] = useState('');
+  if (services.isPending || addons.isPending || items.isPending) return <SkeletonRows rows={3} />;
+  for (const q of [services, addons, items])
+    if (q.isError)
+      return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />;
+  // Value is "s:<id>" for a service (per load) or "a:<id>" for an add-on (per qty).
+  const targets: Target[] = [
+    ...services.data!.map((s) => ({
+      key: `s:${s.id}`,
+      label: `${s.name}${s.includesSoap ? '' : ' (no soap)'}`,
+      path: `/services/${s.id}/consumables`,
+      consumables: s.consumables,
+      per: 'load' as const,
+      noSoap: !s.includesSoap,
+    })),
+    ...addons.data!.map((a) => ({
+      key: `a:${a.id}`,
+      label: a.name,
+      path: `/addons/${a.id}/consumables`,
+      consumables: a.consumables,
+      per: 'add-on' as const,
+      noSoap: false,
+    })),
+  ];
+  const target = targets.find((t) => t.key === pick) ?? targets[0];
   return (
     <div className="flex flex-col gap-4">
-      <Field label="Service">
+      <p className="text-muted">
+        Default is 1:10: 0.1 unit per load, so 1 L covers 10 loads. Services deduct per load;
+        add-ons deduct per quantity sold. Dryer extension uses no stock.
+      </p>
+      <Field label="Service or add-on">
         {(a) => (
-          <Select
-            {...a}
-            value={service ? String(service.id) : ''}
-            onChange={(e) => setServiceId(e.target.value)}
-          >
-            {services.data.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-                {s.includesSoap ? '' : ' (no soap)'}
-              </option>
-            ))}
+          <Select {...a} value={target?.key ?? ''} onChange={(e) => setPick(e.target.value)}>
+            <optgroup label="Services (per load)">
+              {targets
+                .filter((t) => t.per === 'load')
+                .map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.label}
+                  </option>
+                ))}
+            </optgroup>
+            <optgroup label="Add-ons (per quantity)">
+              {targets
+                .filter((t) => t.per === 'add-on')
+                .map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.label}
+                  </option>
+                ))}
+            </optgroup>
           </Select>
         )}
       </Field>
-      {service && (
+      {target && (
         <MappingEditor
-          key={`${service.id}-${JSON.stringify(service.consumables)}`}
-          service={service}
-          items={items.data}
+          key={`${target.key}-${JSON.stringify(target.consumables)}`}
+          target={target}
+          items={items.data!}
         />
       )}
     </div>
   );
 }
 
-function MappingEditor({ service, items }: { service: Service; items: Item[] }) {
+type Target = {
+  key: string;
+  label: string;
+  path: string;
+  consumables: Service['consumables'];
+  per: 'load' | 'add-on';
+  noSoap: boolean;
+};
+
+/** "0.100 unit/load = 10 loads per unit"; "~" when 1 unit does not divide evenly. */
+function ratioHint(qtyText: string, per: Target['per']) {
+  const q = parseMilli(qtyText);
+  if (q === null || q <= 0) return undefined;
+  const n = Math.floor(1000 / q);
+  const unit = (q / 1000).toFixed(3);
+  return `${unit} unit/${per} = ${1000 % q ? '~' : ''}${n} ${per === 'load' ? 'loads' : 'add-ons'} per unit`;
+}
+
+function MappingEditor({ target, items }: { target: Target; items: Item[] }) {
   const [rows, setRows] = useState<MapRow[]>(
-    service.consumables.map((c) => ({ itemId: String(c.itemId), qty: milliInput(c.qtyMilli) })),
+    target.consumables.map((c) => ({ itemId: String(c.itemId), qty: milliInput(c.qtyMilli) })),
   );
   const [errors, setErrors] = useState<Record<number, { item?: string; qty?: string }>>({});
   const qc = useQueryClient();
   const toast = useToast();
   const save = useMutation({
     mutationFn: (body: { items: { itemId: number; qtyMilli: number }[] }) =>
-      api('PUT', `/services/${service.id}/consumables`, body),
+      api('PUT', target.path, body),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: qk.services });
+      qc.invalidateQueries({ queryKey: target.per === 'load' ? qk.services : qk.addons });
+      qc.invalidateQueries({ queryKey: ['items'] });
       toast('Soap mapping saved.');
     },
   });
   // Archived items already mapped stay selectable (FAIL-18).
   const options = [
     ...items,
-    ...service.consumables
+    ...target.consumables
       .filter((c) => !items.some((i) => i.id === c.itemId))
       .map((c) => ({ id: c.itemId, name: `${c.itemName} (archived)`, unit: c.unit })),
   ];
@@ -302,10 +352,10 @@ function MappingEditor({ service, items }: { service: Service; items: Item[] }) 
   };
 
   return (
-    <Card title="Soap used per load">
+    <Card title={target.per === 'load' ? 'Stock used per load' : 'Stock used per add-on'}>
       <form onSubmit={submit} noValidate className="flex flex-col gap-3">
         {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
-        {!service.includesSoap && (
+        {target.noSoap && (
           <Alert tone="neutral">
             This service does not include soap, so nothing is deducted for it.
           </Alert>
@@ -335,9 +385,10 @@ function MappingEditor({ service, items }: { service: Service; items: Item[] }) 
                 )}
               </Field>
               <Field
-                label={`Quantity${unit ? ` (${unit})` : ''}`}
+                label={`Per ${target.per}${unit ? ` (${unit})` : ''}`}
                 error={errors[i]?.qty}
-                className="sm:w-40"
+                hint={ratioHint(r.qty, target.per)}
+                className="sm:w-56"
               >
                 {(a) => (
                   <Input

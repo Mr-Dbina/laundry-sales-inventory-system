@@ -1,9 +1,9 @@
 // CMP-10: line chart with tooltip, delta label, text summary and table alternative.
 import { TrendingDown, TrendingUp, Minus } from 'lucide-react';
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -66,8 +66,15 @@ export function SalesChart({ series }: { series: Series }) {
       ) : (
         <div className="h-56 w-full" aria-hidden>
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={series.buckets} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-              <CartesianGrid stroke="var(--border)" vertical={false} />
+            <AreaChart data={series.buckets} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <defs>
+                {/* A&A trend fill: gold fading to blue. */}
+                <linearGradient id="sales-fill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" style={{ stopColor: 'var(--gold)', stopOpacity: 0.3 }} />
+                  <stop offset="1" style={{ stopColor: 'var(--blue)', stopOpacity: 0 }} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" vertical={false} />
               <XAxis
                 dataKey="label"
                 tick={{ fill: 'var(--text-muted)', fontSize: 13 }}
@@ -81,16 +88,17 @@ export function SalesChart({ series }: { series: Series }) {
                 tickFormatter={(c: number) => `₱${compact.format(Math.round(c / 100))}`}
               />
               <Tooltip content={ChartTooltip} cursor={{ stroke: 'var(--border)' }} />
-              <Line
+              <Area
                 type="monotone"
                 dataKey="salesCentavos"
-                stroke="var(--accent)"
-                strokeWidth={2}
-                dot={{ r: 3, fill: 'var(--accent)' }}
+                stroke="var(--gold)"
+                strokeWidth={2.6}
+                fill="url(#sales-fill)"
+                dot={{ r: 4, fill: 'var(--gold)', stroke: 'var(--surface)', strokeWidth: 2 }}
                 activeDot={{ r: 5 }}
                 isAnimationActive={false}
               />
-            </LineChart>
+            </AreaChart>
           </ResponsiveContainer>
         </div>
       )}

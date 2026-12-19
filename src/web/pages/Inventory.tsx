@@ -20,7 +20,7 @@ import {
 } from '../components/ui';
 import { api, errorMessage, qk, qs, type Item, type User } from '../lib/api';
 import { can } from '../lib/auth';
-import { milliInput, parseMilli, qty } from '../lib/format';
+import { milliInput, parseMilli, qty, stockWithLoads } from '../lib/format';
 
 type Modal = { kind: 'item'; item?: Item } | { kind: 'restock' | 'adjust'; item: Item } | null;
 
@@ -81,13 +81,13 @@ export function InventoryPage({ user }: { user: User }) {
             },
             { header: 'Unit', cell: (i) => i.unit },
             {
-              header: 'Quantity',
+              header: 'In stock',
               align: 'right',
               cell: (i) => (
                 <span
                   className={i.quantityMilli < 0 ? 'font-semibold text-danger-text' : undefined}
                 >
-                  {qty(i.quantityMilli)}
+                  {stockWithLoads(i)}
                 </span>
               ),
             },

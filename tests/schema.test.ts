@@ -9,6 +9,7 @@ import { migrateDown, migrateUp } from '../src/server/db/migrate';
 import * as schema from '../src/server/db/schema';
 
 const TABLES = [
+  'addon_consumables',
   'addons',
   'audit_log',
   'inventory_items',
@@ -58,6 +59,8 @@ const FKS: [string, string, string, string][] = [
   ['audit_log', 'actor_id', 'users', 'RESTRICT'],
   ['order_addons', 'order_id', 'orders', 'RESTRICT'],
   ['order_addons', 'addon_id', 'addons', 'RESTRICT'],
+  ['addon_consumables', 'addon_id', 'addons', 'CASCADE'],
+  ['addon_consumables', 'item_id', 'inventory_items', 'RESTRICT'],
 ];
 
 const NOW = '2026-12-14T02:00:00.000Z';
@@ -90,7 +93,7 @@ afterAll(() => {
 });
 
 describe('migrations', () => {
-  it('create all 13 tables and 16 named indexes', () => {
+  it('create all 14 tables and 16 named indexes', () => {
     expect(names('table')).toEqual(TABLES);
     expect(names('index')).toEqual(INDEXES);
   });
@@ -261,16 +264,16 @@ describe('up, down, up on an empty file', () => {
   it('reverts every migration and re-applies them', () => {
     const d = mkdtempSync(join(tmpdir(), 'lt-updown-'));
     const fresh = openDb(join(d, 'x.db'));
-    expect(migrateUp(fresh)).toHaveLength(11);
+    expect(migrateUp(fresh)).toHaveLength(12);
     expect(migrateUp(fresh)).toHaveLength(0);
-    expect(migrateDown(fresh, Infinity)).toHaveLength(11);
+    expect(migrateDown(fresh, Infinity)).toHaveLength(12);
     const left = fresh
       .prepare(
         `SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name <> 'schema_migrations'`,
       )
       .all();
     expect(left).toEqual([]);
-    expect(migrateUp(fresh)).toHaveLength(11);
+    expect(migrateUp(fresh)).toHaveLength(12);
     fresh.close();
     rmSync(d, { recursive: true, force: true });
   });

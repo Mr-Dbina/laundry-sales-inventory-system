@@ -1,45 +1,60 @@
-/* Doc 3 Part B §2. Dark is primary; light set via data-theme="light".
-   --accent-solid / --accent-text / --on-accent are AA fixes: white on the spec dark accent
-   (#6366f1) is 4.47:1 and accent text on the dark surface is 4.2:1, both under 4.5:1. */
+/* A&A LaundryTrack theme (owner mock aa-laundrytrack.html). Dark is primary; light via
+   data-theme="light". Brand: --gold, --ink (text on gold), --navy (logo), --blue (wave/chart).
+   Surfaces: --bg page, --sf card, --hv raised/hover, --bd border, --tx text, --mu muted,
+   --lk link/active text, --ok/--wn/--er/--bl status. The semantic names below map onto them
+   so every Tailwind class (bg-surface, text-accent-text, ...) follows the theme.
+   AA: --mu, --lk, --ok, --wn, --er on --sf are >= 4.5:1 in both themes; --ink on --gold 8.6:1. */
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0b0b0c;
-  --surface: #131316;
-  --surface-2: #1b1b20;
-  --border: #26262c;
-  --text: #ededef;
-  --text-muted: #9a9aa3;
-  --accent: #6366f1;
-  --accent-hover: #7c7ff5;
-  --accent-solid: #5f62ef;
-  --accent-solid-hover: #4f52e0;
-  --accent-text: #8b8ef7;
-  --on-accent: #ffffff;
-  --success: #22c55e;
-  --warning: #f59e0b;
-  --danger: #ef4444;
-  --danger-text: #f87171;
-  --overlay: rgb(0 0 0 / 0.6);
+  --gold: #f4b52e;
+  --ink: #1a2236;
+  --navy: #26354f;
+  --blue: #2584bd;
+  --bg: #0a101d;
+  --sf: #121a2d;
+  --hv: #18223a;
+  --bd: #222d47;
+  --tx: #eef1f7;
+  --mu: #8e9ab4;
+  --lk: #f4b52e;
+  --ok: #38c47c;
+  --wn: #f59e0b;
+  --er: #ef5b5b;
+  --bl: #5bb0e0;
+  --overlay: rgb(0 0 0 / 0.55);
 }
 
 [data-theme='light'] {
   color-scheme: light;
-  --bg: #ffffff;
-  --surface: #f7f7f8;
-  --surface-2: #efeff1;
-  --border: #e3e3e7;
-  --text: #111113;
-  --text-muted: #62626b;
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
-  --accent-solid: #4f46e5;
-  --accent-solid-hover: #4338ca;
-  --accent-text: #4338ca;
-  --on-accent: #ffffff;
-  --success: #16a34a;
-  --warning: #d97706;
-  --danger: #dc2626;
-  --danger-text: #b91c1c;
-  --overlay: rgb(0 0 0 / 0.4);
+  --bg: #f3f5fa;
+  --sf: #ffffff;
+  --hv: #eef1f8;
+  --bd: #dde3ee;
+  --tx: #16203a;
+  --mu: #5d6985;
+  --lk: #935f06;
+  --ok: #12803f;
+  --wn: #a15c07;
+  --er: #c62d2d;
+  --bl: #1b6fa3;
+  --overlay: rgb(20 30 60 / 0.3);
+}
+
+:root {
+  --surface: var(--sf);
+  --surface-2: var(--hv);
+  --border: var(--bd);
+  --text: var(--tx);
+  --text-muted: var(--mu);
+  --accent: var(--gold);
+  --accent-hover: color-mix(in srgb, var(--gold) 88%, white);
+  --accent-solid: var(--gold);
+  --accent-solid-hover: color-mix(in srgb, var(--gold) 88%, white);
+  --accent-text: var(--lk);
+  --on-accent: var(--ink);
+  --success: var(--ok);
+  --warning: var(--wn);
+  --danger: var(--er);
+  --danger-text: var(--er);
 }

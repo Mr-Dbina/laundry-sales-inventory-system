@@ -29,7 +29,7 @@ Offline-first laundry shop sales tracker. This file is the brain of the app: pro
 | A6 | Superseded (2026-12-19) | Minimum charge is 7 kg per order for every service. Replaced by per-load pricing (MIG-10); `charged_weight_g` is still stored but not priced | 1, 2, 4 | — |
 | A7 | Assumption | Weight is entered to 0.01 kg (10 g); totals round to the nearest centavo | 1, 2 | Price differs by a few centavos |
 | A8 | Resolved (2026-12-19) | Real shop prices supplied by owner: price per load × loads + add-ons (MIG-10, MIG-11); example per-kg services deactivated | 2, 4 | — |
-| A9 | Constraint | Soap quantities per service are supplied by the owner before go-live; an empty mapping deducts nothing | 1, 4 | Stock does not deduct until mapping is filled |
+| A9 | Resolved (2026-12-19) | Owner ratio 1:10: 1 unit = 10 loads, so 0.1 unit (100 milli) per load. Drop-off deducts liquid detergent + fabcon × loads; liquid detergent, fabcon and zonrox add-ons deduct × qty; dryer extension deducts nothing. Defaults written by `npm run seed` (scripts/seed-consumables.sql); owner edits in Settings > Soap mapping. An empty mapping still deducts nothing | 1, 4 | — |
 | A10 | Assumption | Staff permission keys: create order, update status, record payment, view inventory, manage inventory, view analytics. Defaults: first four on, last two off | 1, 2, 4 | Access too wide or too narrow; owner can toggle |
 | A11 | Constraint | Sale date = order creation date; cash collected = payment date; they are reported separately | 1, 2, 4 | Mixing them would distort the graph |
 | A12 | Constraint | No cancellation, void, or refund. Owner-only price adjustments and owner-only edits of unpaid orders | 1, 2, 4 | Money corrections need another mechanism |
@@ -457,7 +457,7 @@ Full screen-by-screen detail is in Doc 3. Summary:
 ### 4.5 Visual and Interaction Guidelines
 
 - **Style:** minimal, flat, generous spacing, dark mode first
-- **Colors:** tokens in Doc 3 Part B; single indigo accent; green success, amber warning, red danger
+- **Colors:** A&A tokens in Doc 3 Part B (navy/gold/blue); gold primary accent; green success, amber warning, red danger, blue info
 - **Typography:** system sans stack; tabular numerals for money
 - **Layout:** sidebar + content; max content width 1200 px; 4 px spacing scale
 - **Components:** buttons, inputs, cards, tables, modals/drawers, toasts, badges, chart, empty states
@@ -698,6 +698,7 @@ users 1---* inventory_movements (created_by)
 users 1---* audit_log (actor_id)
 services 1---* orders
 services 1---* service_consumables *---1 inventory_items
+addons 1---* addon_consumables *---1 inventory_items
 orders 1---* payments
 orders 1---* order_adjustments
 orders 1---* inventory_movements (reason = sale)
@@ -1557,43 +1558,54 @@ System
 
 ## 2. Color System
 
+Updated 2026-12-19 to the owner's A&A LaundryTrack mock (`aa-laundrytrack.html`). Source of truth: `src/web/styles/tokens.css`. Short mock names are the base tokens; the older semantic names (`--surface`, `--accent`, ...) map onto them so Tailwind classes follow the theme.
+
 ### 2.1 Dark Theme (primary)
 
-| Token | Role | Hex | Usage |
+| Token | Role | Hex | Semantic alias |
 |---|---|---|---|
-| `--bg` | App background | #0B0B0C | Page background |
-| `--surface` | Cards, sidebar | #131316 | Raised areas |
-| `--surface-2` | Hover, inputs | #1B1B20 | Interactive surfaces |
-| `--border` | Dividers | #26262C | 1 px lines |
-| `--text` | Primary text | #EDEDEF | Body and headings |
-| `--text-muted` | Secondary text | #9A9AA3 | Labels, hints |
-| `--accent` | Primary action | #6366F1 | Buttons, active nav, links |
-| `--accent-hover` | Hover for accent | #7C7FF5 | — |
-| `--success` | Success / paid | #22C55E | Paid badge, positive delta |
-| `--warning` | Warning / low stock | #F59E0B | Low badge, partial |
-| `--danger` | Error / negative | #EF4444 | Errors, unpaid, negative stock |
+| `--gold` | Brand / primary action | #F4B52E | `--accent`, `--accent-solid` |
+| `--ink` | Text on gold | #1A2236 | `--on-accent` |
+| `--navy` | Logo badge | #26354F | — |
+| `--blue` | Logo wave, chart fade, toggles | #2584BD | — |
+| `--bg` | App background | #0A101D | — |
+| `--sf` | Cards, sidebar | #121A2D | `--surface` |
+| `--hv` | Hover, inputs | #18223A | `--surface-2` |
+| `--bd` | Dividers | #222D47 | `--border` |
+| `--tx` | Primary text | #EEF1F7 | `--text` |
+| `--mu` | Secondary text | #8E9AB4 | `--text-muted` |
+| `--lk` | Links, active nav text | #F4B52E | `--accent-text` |
+| `--ok` | Success / paid | #38C47C | `--success` |
+| `--wn` | Warning / low stock | #F59E0B | `--warning` |
+| `--er` | Error / negative | #EF5B5B | `--danger`, `--danger-text` |
+| `--bl` | Info / washing | #5BB0E0 | Tailwind `info` |
 
 ### 2.2 Light Theme (alternative)
 
+Brand tokens (`--gold`, `--ink`, `--navy`, `--blue`) are shared.
+
 | Token | Hex |
 |---|---|
-| `--bg` | #FFFFFF |
-| `--surface` | #F7F7F8 |
-| `--surface-2` | #EFEFF1 |
-| `--border` | #E3E3E7 |
-| `--text` | #111113 |
-| `--text-muted` | #62626B |
-| `--accent` | #4F46E5 |
-| `--success` | #16A34A |
-| `--warning` | #D97706 |
-| `--danger` | #DC2626 |
+| `--bg` | #F3F5FA |
+| `--sf` | #FFFFFF |
+| `--hv` | #EEF1F8 |
+| `--bd` | #DDE3EE |
+| `--tx` | #16203A |
+| `--mu` | #5D6985 |
+| `--lk` | #935F06 |
+| `--ok` | #12803F |
+| `--wn` | #A15C07 |
+| `--er` | #C62D2D |
+| `--bl` | #1B6FA3 |
 
 ### 2.3 Color Rules
 
 - Text contrast ≥ 4.5:1 (3:1 for large text and UI borders).
 - Never color alone: status chips include text; low stock includes "Low".
-- Accent is reserved for primary actions and active nav.
-- Chart line uses accent; grid lines use `--border`; tooltip uses `--surface-2`.
+- Gold is reserved for primary actions, active nav (3 px gold bar), links and the order progress bar; primary buttons use `--ink` text on gold.
+- Status chips: received muted, washing blue (`--bl`), ready green, claimed gold.
+- Sales trend: gold line with gold-to-blue area fade; dashed grid in `--border`; tooltip uses `--surface-2`.
+- Brand badge: "A&A" in gold on a navy rounded square with a blue wave (`Logo` in `ui.tsx`).
 
 ---
 
@@ -1609,7 +1621,7 @@ System
 | Money | 28 / 22 px | 700 | 1.2 | KPI values, totals |
 | Mono | 13 / 13 px | 400 | 1.5 | Order numbers, IDs |
 
-- **Font stack:** `ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`
+- **Font stack:** `Manrope, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Manrope is not downloaded: a Google Fonts link would break CSP `default-src 'self'` and offline use, so it applies only where installed locally; otherwise the system UI font.
 - **Numerals:** `font-variant-numeric: tabular-nums` on all money and weight.
 - **Max line length:** 65–75 characters for reading text.
 
@@ -2034,7 +2046,7 @@ CREATE UNIQUE INDEX uq_inventory_items_active_name ON inventory_items(lower(name
 ```
 
 ### TBL-5: service_consumables
-- **Purpose:** fixed soap quantities per service per load.
+- **Purpose:** fixed soap quantities per service per load; a sale deducts `qty_milli × loads` (since 2026-12-19; before, once per order).
 - **Related:** US-12, US-15, FR-6, A9.
 - **Rows:** up to 30. **Delete:** hard within a mapping replacement (owner replaces the set).
 
@@ -2042,7 +2054,7 @@ CREATE UNIQUE INDEX uq_inventory_items_active_name ON inventory_items(lower(name
 |---|---|---|---|---|---|
 | service_id | INTEGER | NO | — | FK services.id ON DELETE CASCADE | Service |
 | item_id | INTEGER | NO | — | FK inventory_items.id ON DELETE RESTRICT | Item |
-| qty_milli | INTEGER | NO | — | CHECK > 0 | Quantity per order |
+| qty_milli | INTEGER | NO | — | CHECK > 0 | Quantity per load (default 100 = 0.1 unit, 1:10) |
 
 **SQL:**
 ```sql
@@ -2053,6 +2065,21 @@ CREATE TABLE service_consumables (
   PRIMARY KEY (service_id, item_id)
 );
 ```
+
+### TBL-5b: addon_consumables (MIG-12)
+- **Purpose:** stock one add-on uses per quantity sold; a sale deducts `qty_milli × addon qty` from the item. Dryer extension has no row (time only).
+- **Related:** A9, FR-6. API: `PUT /api/v1/addons/:id/consumables` (owner, same body as API-11); `GET /addons` returns `consumables`.
+- **Rows:** a few. **Delete:** hard within a mapping replacement; CASCADE with the add-on.
+
+| Column | Type | Null | Default | Constraints | Description |
+|---|---|---|---|---|---|
+| addon_id | INTEGER | NO | — | FK addons.id ON DELETE CASCADE | Add-on |
+| item_id | INTEGER | NO | — | FK inventory_items.id ON DELETE RESTRICT | Item |
+| qty_milli | INTEGER | NO | — | CHECK > 0 | Quantity per add-on (default 100 = 0.1 unit) |
+
+**Deduction (API-18, one transaction):** for each item, `Σ service qty_milli × loads + Σ addon qty_milli × addon qty`, written as one `inventory_movements` row (`reason='sale'`, `order_id`). Stock may go negative (A14). Order edits (API-21) do not re-deduct; corrections go through adjustments.
+
+**Loads estimate (SCR-6, Dashboard low stock):** `GET /inventory-items` adds `perLoadMilli` = the largest service mapping for the item, else the largest add-on mapping, else null (UI uses 100). Shown as `12.5 L · ~125 loads` = `floor(quantity_milli / perLoadMilli)`, 0 when empty or negative (`src/shared/inventory.ts`).
 
 ### TBL-6: orders
 - **Purpose:** every sale; the center of the system.
@@ -2400,6 +2427,7 @@ Enforcement is application-level: session middleware resolves the user; permissi
 | MIG-9 | 0009 | seed_self_service | 5 self-service services (customer washes, dries, folds) | MIG-8 | Yes |
 | MIG-10 | 0010 | per_load_pricing | Rename `rate_centavos_per_kg` → `price_centavos_per_load` (services, orders); add `orders.loads`; tables `addons`, `order_addons` (name/price snapshot) | MIG-9 | Yes |
 | MIG-11 | 0011 | seed_shop_prices | Owner's real prices: 7 per-load services, 5 add-ons; deactivates the 12 example services | MIG-10 | Yes |
+| MIG-12 | 0012 | addon_consumables | TBL-5b `addon_consumables` (stock per add-on qty). Default 1:10 mapping is seed data, not migration (`scripts/seed-consumables.sql`, run by `npm run seed`) | MIG-11 | Yes |
 
 ---
 
@@ -2444,7 +2472,9 @@ Original example services (MIG-8/MIG-9, now inactive):
 | 11 | Self-service: wash only (no soap) | 0 | 5000 | 11 |
 | 12 | Self-service: dry only | 0 | 4000 | 12 |
 
-Settings: `shop.name` = "My Laundry Shop", `app.theme_default` = "dark". No `service_consumables` rows (A9: owner fills).
+Settings: `shop.name` = "My Laundry Shop", `app.theme_default` = "dark".
+
+Soap defaults (`npm run seed`, `scripts/seed-consumables.sql`, repeatable, keeps owner edits): items Liquid detergent, Fabcon, Zonrox (unit L, low at 2 L, start 0). `service_consumables`: both drop-off services × (liquid detergent, fabcon) at 100 milli per load. `addon_consumables`: Liquid detergent, Fabcon, Zonrox add-ons → same-name item at 100 milli per qty. Migrations alone seed no items, so tests start with empty inventory.
 
 ### 10.2 Development Data
 
@@ -3265,6 +3295,7 @@ Use the original blueprint Section 7 process: describe, impact check (stop), upd
 |---|---|---|
 | 0.1 | 2026-12-18 | Initial draft from brainstorm |
 | 1.0 | 2026-12-18 | Full docs 1–5; tunnel architecture chosen; offline SQLite; no Postgres in v1 |
+| 1.1 | 2026-12-19 | A&A LaundryTrack theme (Doc 3 Part B §2–3); 1:10 per-load and per-add-on soap deduction (A9, TBL-5b, MIG-12) |
 
 ## ID Index
 
@@ -3286,8 +3317,8 @@ Use the original blueprint Section 7 process: describe, impact check (stop), upd
 ## Pre-Launch Inputs Needed From Owner
 
 1. ~~Final rates per kg for the 7 services (A8).~~ Done 2026-12-19: per-load prices + add-ons (MIG-11).
-2. Soap items list with units, thresholds, and starting stock (A9, US-11).
-3. Soap quantity per service per load (A9, US-12).
+2. Starting stock for Liquid detergent, Fabcon, Zonrox (items and 2 L thresholds seeded; restock in Inventory) (A9, US-11).
+3. ~~Soap quantity per service per load (A9, US-12).~~ Done 2026-12-19: 1:10 (0.1 unit per load / per add-on), editable in Settings.
 4. Shop name and optional address and phone for Settings.
 5. Owner login: default admin / 12345678 for `create-owner` (change optional).
 6. Cloudflare domain for the tunnel hostname and the owner email for Access.

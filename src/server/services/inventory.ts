@@ -1,6 +1,11 @@
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { Orm } from '../db/orm.js';
-import { inventoryItems, inventoryMovements } from '../db/schema.js';
+import {
+  addonConsumables,
+  inventoryItems,
+  inventoryMovements,
+  serviceConsumables,
+} from '../db/schema.js';
 import { AppError } from '../errors.js';
 import { writeAudit } from './audit.js';
 
@@ -53,7 +58,19 @@ export function listItems(orm: Orm, includeArchived: boolean) {
     .where(includeArchived ? undefined : eq(inventoryItems.isActive, true))
     .orderBy(asc(inventoryItems.name))
     .all()
-    .map(toItem);
+    .map((i) => ({ ...toItem(i), perLoadMilli: perLoadMilli(orm, i.id) }));
+}
+
+/** Usage per load for the loads estimate: the largest service mapping, else the largest
+ *  add-on mapping, else null (the UI then uses the 1:10 default). */
+function perLoadMilli(orm: Orm, itemId: number): number | null {
+  const max = (t: typeof serviceConsumables | typeof addonConsumables) =>
+    orm
+      .select({ m: sql<number | null>`max(${t.qtyMilli})` })
+      .from(t)
+      .where(eq(t.itemId, itemId))
+      .get()?.m ?? null;
+  return max(serviceConsumables) ?? max(addonConsumables);
 }
 
 /** API-13. */

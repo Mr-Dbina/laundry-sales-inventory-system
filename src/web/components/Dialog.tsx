@@ -49,12 +49,19 @@ export function Dialog({
       onClick={(e) => e.target === ref.current && close.current()}
       className={cx(
         'max-h-none max-w-none overflow-hidden border-border bg-surface p-0 shadow-2xl',
+        // Phones: bottom sheet. Wider: right drawer or centered modal.
+        'max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:h-auto max-sm:max-h-[92dvh] max-sm:w-full max-sm:rounded-t-2xl max-sm:border-t',
         variant === 'drawer'
-          ? 'm-0 ml-auto h-dvh w-full border-l sm:w-[420px]'
-          : 'm-auto h-fit max-h-[90dvh] w-[calc(100%-2rem)] max-w-md rounded-xl border',
+          ? 'sm:m-0 sm:ml-auto sm:h-dvh sm:w-[440px] sm:border-l'
+          : 'sm:m-auto sm:h-fit sm:max-h-[90dvh] sm:w-[calc(100%-2rem)] sm:max-w-[460px] sm:rounded-2xl sm:border',
       )}
     >
-      <div className={cx('flex flex-col', variant === 'drawer' ? 'h-full' : 'max-h-[90dvh]')}>
+      <div
+        className={cx(
+          'flex max-h-[92dvh] flex-col',
+          variant === 'drawer' ? 'sm:h-full sm:max-h-none' : 'sm:max-h-[90dvh]',
+        )}
+      >
         <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-6">
           <h2 id={titleId} className="text-lg font-semibold sm:text-xl">
             {title}

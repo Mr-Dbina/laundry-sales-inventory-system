@@ -25,7 +25,7 @@ import { cacheShopName, can, cachedShopName, isOwner } from '../lib/auth';
 import { useOnline } from '../lib/net';
 import { useTheme } from '../lib/theme';
 import { NewOrderHost } from '../pages/NewOrder';
-import { cx } from './ui';
+import { cx, Logo } from './ui';
 
 type NavItem = { to: string; label: string; icon: LucideIcon; perm?: PermissionKey; owner?: true };
 const NAV: NavItem[] = [
@@ -87,21 +87,16 @@ function SidebarBody({
   const ThemeIcon = theme.current === 'dark' ? Sun : Moon;
   const themeLabel = theme.current === 'dark' ? 'Light mode' : 'Dark mode';
   const row =
-    'relative flex min-h-11 items-center gap-3 rounded-lg px-3 text-muted transition-colors duration-150 hover:bg-surface-2 hover:text-text';
+    'relative flex min-h-11 items-center gap-3 rounded-[10px] px-3 font-semibold text-muted transition-colors duration-150 hover:bg-surface-2 hover:text-text';
 
   return (
     <div className="flex h-full flex-col gap-1 p-2">
-      <div
-        className={cx(
-          'flex min-h-12 items-center px-3 font-semibold',
-          !wide && 'justify-center px-0',
-        )}
-      >
-        {wide ? (
-          <span className="truncate">{shopName}</span>
-        ) : (
-          <span aria-hidden>{shopName[0]}</span>
-        )}
+      <div className={cx('flex items-center gap-3 px-1 pt-1 pb-4', !wide && 'justify-center px-0')}>
+        <Logo />
+        <div className={cx('min-w-0 leading-tight', !wide && 'sr-only')}>
+          <b className="block truncate text-[17px]">{shopName}</b>
+          <small className="text-muted">LaundryTrack</small>
+        </div>
       </div>
       <nav aria-label="Main" className="flex flex-col gap-1">
         {items.map(({ to, label, icon: Icon }) => (
@@ -115,7 +110,7 @@ function SidebarBody({
                 row,
                 !wide && 'justify-center px-0',
                 isActive &&
-                  'bg-surface-2 text-accent-text before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent',
+                  'bg-surface-2 text-accent-text before:absolute before:inset-y-2 before:-left-2 before:w-[3px] before:rounded-r-[3px] before:bg-gold',
               )
             }
           >
@@ -124,7 +119,7 @@ function SidebarBody({
             {to === '/inventory' && owner && !!lowStock && (
               <span
                 className={cx(
-                  'rounded-full bg-warning/20 px-2 text-xs text-text',
+                  'rounded-full bg-warning/15 px-2 text-xs font-bold text-warning',
                   wide ? 'ml-auto' : 'absolute top-1 right-1',
                 )}
                 aria-label={`${lowStock} low stock`}
@@ -271,6 +266,7 @@ export function Layout({ user }: { user: User }) {
         >
           <Menu aria-hidden className="size-5" />
         </button>
+        <Logo className="size-9 rounded-[10px] text-xs" />
         <span className="truncate font-semibold">{title}</span>
       </header>
       {drawerOpen && (

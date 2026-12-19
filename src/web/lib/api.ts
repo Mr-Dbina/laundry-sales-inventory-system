@@ -175,6 +175,7 @@ export type Addon = {
   priceCentavos: number;
   isActive: boolean;
   sortOrder: number;
+  consumables: Service['consumables'];
 };
 
 export type Item = {
@@ -185,6 +186,8 @@ export type Item = {
   lowStockThresholdMilli: number;
   isLow: boolean;
   isActive: boolean;
+  /** Largest mapped use per load; null when unmapped (UI assumes the 1:10 default). */
+  perLoadMilli?: number | null;
 };
 
 export type Summary = {

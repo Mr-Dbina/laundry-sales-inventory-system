@@ -40,6 +40,7 @@ describe('auth on every new catalog route', () => {
     ['POST', '/services', { name: 'X', pricePerLoadCentavos: 100 }, 'owner'],
     ['PATCH', '/services/13', { isActive: false }, 'owner'],
     ['PUT', '/services/13/consumables', { items: [] }, 'owner'],
+    ['PUT', '/addons/1/consumables', { items: [] }, 'owner'],
     ['GET', '/addons', undefined, 'any'],
     ['PATCH', '/addons/1', { priceCentavos: 2000 }, 'owner'],
     ['GET', '/inventory-items', undefined, 'inventory.view'],
@@ -288,6 +289,7 @@ describe('add-ons', () => {
       priceCentavos: 1500,
       isActive: true,
       sortOrder: 1,
+      consumables: [],
     });
     const res = await call('PATCH', '/addons/3', { priceCentavos: 2000, isActive: false });
     expect(res.status).toBe(200);

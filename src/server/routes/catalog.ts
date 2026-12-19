@@ -7,6 +7,7 @@ import {
   createService,
   listAddons,
   listServices,
+  setAddonConsumables,
   setConsumables,
   updateAddon,
   updateService,
@@ -133,6 +134,12 @@ export function catalogRoutes(orm: Orm) {
     const aid = id(c.req.param('id'));
     const body = await parseBody(c, addonPatch);
     return c.json(ok(updateAddon(orm, c.get('user')!.id, aid, body)));
+  });
+
+  app.put('/addons/:id/consumables', requireOwner, async (c) => {
+    const aid = id(c.req.param('id'));
+    const { items } = await parseBody(c, consumablesSchema);
+    return c.json(ok(setAddonConsumables(orm, c.get('user')!.id, aid, items)));
   });
 
   app.get('/inventory-items', requirePermission('inventory.view'), (c) => {
