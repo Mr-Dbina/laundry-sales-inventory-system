@@ -313,6 +313,23 @@ test('Dashboard, reports and staff render with data', async ({ page }) => {
   await page.goto('/reports');
   await pick(page, 'Date range', 'This year');
   await expect(page).toHaveURL(/from=\d{4}-01-01/);
+  // Custom date picker: Escape closes; arrow + Enter picks; Clear falls back to This month.
+  const fromBtn = page.getByRole('button', { name: /^From / });
+  const cal = page.getByRole('dialog', { name: 'From: choose date' });
+  await fromBtn.click();
+  await expect(cal).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(cal).toHaveCount(0);
+  await expect(fromBtn).toBeFocused();
+  await fromBtn.click();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/from=\d{4}-01-02/);
+  await expect(fromBtn).toContainText('Jan 2,');
+  await fromBtn.click();
+  await cal.getByRole('button', { name: 'Clear' }).click();
+  await expect(page).not.toHaveURL(/from=/);
+  await expect(page.getByRole('combobox', { name: 'Date range' })).toContainText('This month');
   await page.getByRole('tab', { name: 'Not paid' }).click();
   await expect(page.getByRole('row', { name: /Maria Santos/ })).toContainText('₱140.00');
   await expect(page.getByRole('columnheader', { name: 'Age' })).toHaveCount(0);

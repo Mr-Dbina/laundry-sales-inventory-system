@@ -1667,6 +1667,7 @@ Brand tokens (`--gold`, `--ink`, `--navy`, `--blue`) are shared.
 
 ### CMP-2: Inputs and Forms
 - **Types:** text, tel, number, password with show/hide, textarea, select, date, toggle, radio
+- **Select and DatePicker:** custom, not native widgets; label above the box, value and icon inside, floating fixed-position popover clamped to the viewport; DatePicker value stays `YYYY-MM-DD`, keyboard (arrows, PageUp/PageDown, Enter, Escape), Clear and Today in the footer
 - **Layout:** label above, hint below, error replaces hint in danger with icon
 - **Validation:** on blur and submit; never block typing
 - **Rules:** one column on mobile; mark optional fields, not required ones

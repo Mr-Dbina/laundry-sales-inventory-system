@@ -1,9 +1,20 @@
 // CMP-1, CMP-2, CMP-4, CMP-7 (inline alerts), CMP-8, CMP-9. Colors come from tokens only.
-import { AlertCircle, Check, ChevronDown, Eye, EyeOff, Loader2 } from 'lucide-react';
+import {
+  AlertCircle,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Loader2,
+} from 'lucide-react';
 import {
   Fragment,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -367,6 +378,259 @@ export function Select({
             {hint}
           </p>
         )
+      )}
+    </div>
+  );
+}
+
+// Date math on YYYY-MM-DD strings at UTC midnight, so the device time zone never shifts a day.
+const DAY_MS = 86_400_000;
+const utc = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const addDays = (iso: string, n: number) =>
+  new Date(utc(iso).getTime() + n * DAY_MS).toISOString().slice(0, 10);
+/** Same day of month n months away, clamped to the month's last day (Jan 31 + 1 = Feb 28). */
+function addMonths(iso: string, n: number) {
+  const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0));
+  last.setUTCDate(Math.min(d, last.getUTCDate()));
+  return last.toISOString().slice(0, 10);
+}
+const fmtDate = (iso: string, o: Intl.DateTimeFormatOptions) =>
+  utc(iso).toLocaleDateString('en-US', { timeZone: 'UTC', ...o });
+const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+/** Custom date field: label above, formatted date and calendar icon inside, floating month grid.
+ *  Value is YYYY-MM-DD ('' when cleared). Arrow keys move a day/week, PageUp/PageDown a month,
+ *  Enter or Space picks, Escape or a click outside closes. `range` tints the days between its ends.
+ *  The popover is fixed-position and clamped to the viewport, like Select's menu. */
+export function DatePicker({
+  label,
+  value,
+  onChange,
+  today,
+  range,
+  error,
+  className,
+  id: fixedId,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** Today's date (YYYY-MM-DD) in the business time zone. */
+  today: string;
+  range?: readonly [string, string];
+  error?: string | null;
+  className?: string;
+  id?: string;
+}) {
+  const autoId = useId();
+  const id = fixedId ?? autoId;
+  const [open, setOpen] = useState(false);
+  const [focus, setFocus] = useState(value || today);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const first = `${focus.slice(0, 7)}-01`;
+  const start = addDays(first, -utc(first).getUTCDay());
+  const days = Array.from({ length: 42 }, (_, i) => addDays(start, i));
+
+  const close = (refocus = true) => {
+    setOpen(false);
+    if (refocus) btn.current?.focus();
+  };
+  const pick = (iso: string) => {
+    onChange(iso);
+    close();
+  };
+
+  // Place before paint: below the field, or above when there is more room there; never off-screen.
+  useLayoutEffect(() => {
+    if (!open || !btn.current || !pop.current) return;
+    const r = btn.current.getBoundingClientRect();
+    const { offsetWidth: w, offsetHeight: h } = pop.current;
+    const up = innerHeight - r.bottom < h + 12 && r.top > innerHeight - r.bottom;
+    Object.assign(pop.current.style, {
+      left: `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`,
+      top: `${Math.max(8, up ? r.top - h - 4 : r.bottom + 4)}px`,
+    });
+  }, [open]);
+
+  useEffect(() => {
+    if (open) pop.current?.querySelector<HTMLElement>(`[data-day="${focus}"]`)?.focus();
+  }, [open, focus]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => {
+      const t = e.target as Node;
+      if (!pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
+    };
+    const shut = () => setOpen(false);
+    document.addEventListener('pointerdown', outside);
+    addEventListener('scroll', outside, true);
+    addEventListener('resize', shut);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      removeEventListener('scroll', outside, true);
+      removeEventListener('resize', shut);
+    };
+  }, [open]);
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      // Keep a surrounding <dialog> open: Escape only closes the calendar.
+      e.preventDefault();
+      e.stopPropagation();
+      return close();
+    }
+    if (!(e.target as HTMLElement).dataset.day) return;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    const months = { PageUp: -1, PageDown: 1 }[e.key];
+    if (step === undefined && months === undefined) return;
+    e.preventDefault();
+    setFocus(step === undefined ? addMonths(focus, months!) : addDays(focus, step));
+  };
+
+  const [lo, hi] = range ?? ['', ''];
+  const navBtn =
+    'grid size-11 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-text sm:size-9';
+  const footBtn = 'min-h-11 rounded-lg px-3 text-sm font-semibold hover:bg-surface-2 sm:min-h-9';
+
+  return (
+    <div className={cx('flex flex-col gap-1', className)}>
+      <span id={`${id}-label`} className="text-sm font-medium">
+        {label}
+      </span>
+      <button
+        ref={btn}
+        id={id}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-labelledby={`${id}-label ${id}-value`}
+        aria-describedby={error ? `${id}-note` : undefined}
+        aria-invalid={error ? true : undefined}
+        onClick={() => {
+          if (open) return close(false);
+          setFocus(value || today);
+          setOpen(true);
+        }}
+        className="relative flex min-h-11 w-full min-w-0 items-center rounded-lg border border-border bg-surface-2 px-3 text-left text-text transition-colors hover:border-muted aria-expanded:border-accent aria-[invalid=true]:border-danger sm:min-h-10"
+      >
+        <span
+          id={`${id}-value`}
+          className={cx('min-w-0 flex-1 truncate pr-7', !value && 'text-muted')}
+        >
+          {value
+            ? fmtDate(value, { month: 'short', day: 'numeric', year: 'numeric' })
+            : 'Pick a date'}
+        </span>
+        <Calendar
+          aria-hidden
+          className="absolute top-1/2 right-3 size-5 -translate-y-1/2 text-muted"
+        />
+      </button>
+      {open && (
+        <div
+          ref={pop}
+          role="dialog"
+          aria-label={`${label}: choose date`}
+          onKeyDown={onKey}
+          onBlur={(e) => {
+            // Tab out of the calendar closes it.
+            const t = e.relatedTarget as Node | null;
+            if (t && !pop.current?.contains(t) && t !== btn.current) setOpen(false);
+          }}
+          className="fixed z-50 rounded-2xl border border-border bg-surface p-3 shadow-2xl"
+        >
+          <div className="mb-2 flex items-center justify-between">
+            <button
+              type="button"
+              aria-label="Previous month"
+              className={navBtn}
+              onClick={() => setFocus(addMonths(focus, -1))}
+            >
+              <ChevronLeft aria-hidden className="size-5" />
+            </button>
+            <p aria-live="polite" className="font-semibold">
+              {fmtDate(first, { month: 'long', year: 'numeric' })}
+            </p>
+            <button
+              type="button"
+              aria-label="Next month"
+              className={navBtn}
+              onClick={() => setFocus(addMonths(focus, 1))}
+            >
+              <ChevronRight aria-hidden className="size-5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-7 gap-y-0.5">
+            {WEEKDAYS.map((d) => (
+              <span
+                key={d}
+                aria-hidden
+                className="grid h-8 place-items-center text-xs font-semibold text-muted"
+              >
+                {d}
+              </span>
+            ))}
+            {days.map((d) => {
+              const selected = d === value;
+              const inRange = !!lo && !!hi && d >= lo && d <= hi && !selected;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  data-day={d}
+                  tabIndex={d === focus ? 0 : -1}
+                  aria-label={fmtDate(d, {
+                    weekday: 'long',
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}
+                  aria-pressed={selected}
+                  aria-current={d === today ? 'date' : undefined}
+                  onClick={() => pick(d)}
+                  className={cx(
+                    'num grid size-11 place-items-center rounded-full text-sm transition-colors sm:size-10',
+                    selected
+                      ? 'bg-gold font-bold text-ink'
+                      : cx(
+                          'hover:bg-surface-2',
+                          inRange && 'bg-gold/15',
+                          d.slice(0, 7) !== focus.slice(0, 7) && 'text-muted',
+                          d === today && 'font-semibold text-accent-text ring-1 ring-accent-text',
+                        ),
+                  )}
+                >
+                  {Number(d.slice(8))}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
+            <button type="button" className={cx(footBtn, 'text-muted')} onClick={() => pick('')}>
+              Clear
+            </button>
+            <button
+              type="button"
+              className={cx(footBtn, 'text-accent-text')}
+              onClick={() => pick(today)}
+            >
+              Today
+            </button>
+          </div>
+        </div>
+      )}
+      {error && (
+        <p
+          id={`${id}-note`}
+          role="alert"
+          className="flex items-center gap-1 text-sm text-danger-text"
+        >
+          <AlertCircle aria-hidden className="size-4 shrink-0" />
+          {error}
+        </p>
       )}
     </div>
   );

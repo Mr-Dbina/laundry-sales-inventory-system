@@ -7,10 +7,9 @@ import { usePageTitle } from '../components/Layout';
 import {
   Button,
   Card,
+  DatePicker,
   EmptyState,
   ErrorState,
-  Field,
-  Input,
   PageHeader,
   Select,
   SkeletonRows,
@@ -65,13 +64,17 @@ export function ReportsPage() {
   const [params, setParams] = useSearchParams();
   const tab = (TABS.find(([t]) => t === params.get('tab'))?.[0] ?? 'sales') as Tab;
   const p = presets();
+  const today = manilaToday();
   const from = params.get('from') ?? p[2][1];
   const to = params.get('to') ?? p[2][2];
   const rangeError = from > to ? 'From date must be on or before To date.' : null;
 
   const set = (values: Record<string, string>) => {
     const next = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(values)) next.set(k, v);
+    // An empty value (date Clear) drops the param, so the range falls back to This month.
+    for (const [k, v] of Object.entries(values))
+      if (v) next.set(k, v);
+      else next.delete(k);
     setParams(next, { replace: true });
   };
 
@@ -116,26 +119,21 @@ export function ReportsPage() {
       {tab !== 'utang' && (
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end">
           <div className="grid grid-cols-2 gap-3 lg:w-96">
-            <Field label="From" error={rangeError}>
-              {(a) => (
-                <Input
-                  {...a}
-                  type="date"
-                  value={from}
-                  onChange={(e) => set({ from: e.target.value })}
-                />
-              )}
-            </Field>
-            <Field label="To">
-              {(a) => (
-                <Input
-                  {...a}
-                  type="date"
-                  value={to}
-                  onChange={(e) => set({ to: e.target.value })}
-                />
-              )}
-            </Field>
+            <DatePicker
+              label="From"
+              value={from}
+              today={today}
+              range={[from, to]}
+              error={rangeError}
+              onChange={(v) => set({ from: v })}
+            />
+            <DatePicker
+              label="To"
+              value={to}
+              today={today}
+              range={[from, to]}
+              onChange={(v) => set({ to: v })}
+            />
           </div>
           <Select
             label="Date range"
