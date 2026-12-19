@@ -269,6 +269,7 @@ test('FLOW-1 session expiry keeps the drawer input and returns after login', asy
   context,
 }) => {
   await login(page, STAFF, '/orders');
+  await expect(page.getByTestId('signed-in-as')).toHaveText('staff:Maria');
   await page.getByRole('button', { name: 'New order' }).first().click();
   const drawer = page.getByRole('dialog', { name: 'New order' });
   await drawer.getByLabel('Customer name').fill('Kept Name');
@@ -332,6 +333,14 @@ test('Sidebar theme toggle and inventory delete', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('button', { name: /^Light mode/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  // Footer order, top to bottom: mode toggle, Sign out, signed-in user.
+  const who = page.getByTestId('signed-in-as');
+  await expect(who).toHaveText('owner');
+  const top = async (l: Locator) => (await l.boundingBox())!.y;
+  const mode = await top(page.getByRole('button', { name: /^Dark mode/ }));
+  const out = await top(page.getByRole('button', { name: 'Sign out' }));
+  expect(mode).toBeLessThan(out);
+  expect(out).toBeLessThan(await top(who));
 
   await expect(page.getByLabel('Show archived')).toHaveCount(0);
   await page.getByRole('button', { name: 'Delete Ariel powder' }).click();

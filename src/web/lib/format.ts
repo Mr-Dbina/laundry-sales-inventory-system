@@ -38,7 +38,8 @@ export const stockWithLoads = (i: {
   perLoadMilli?: number | null;
 }) => {
   const n = estimatedLoads(i.quantityMilli, i.perLoadMilli ?? DEFAULT_MILLI_PER_LOAD);
-  return `${qty(i.quantityMilli)} ${i.unit} · ~${group(n)} ${n === 1 ? 'load' : 'loads'}`;
+  const unit = i.unit === 'pcs' && i.quantityMilli === 1000 ? 'pc' : i.unit; // "1 pc", not "1 pcs"
+  return `${qty(i.quantityMilli)} ${unit} · ~${group(n)} ${n === 1 ? 'load' : 'loads'}`;
 };
 
 export function parseScaled(

@@ -1,10 +1,11 @@
-// Soap ratio (owner, 2026-12-19): 1 pc = 10 L = 15 loads, so 67 milli-units (1/15 pc) per load for
+// Soap ratio (owner, 2026-12-19): 65 milli-units (0.065 pc) per load, so 1 pc ≈ 15 loads, for
 // drop-off detergent and fabcon, and per qty for consumable add-ons. Mapping from scripts/seed-consumables.sql.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migrateDown, migrateUp } from '../src/server/db/migrate';
 import { DEFAULT_MILLI_PER_LOAD, estimatedLoads } from '../src/shared/inventory';
+import { stockWithLoads } from '../src/web/lib/format';
 import { OWNER_PASSWORD, setupApp } from './helpers';
 
 let t: Awaited<ReturnType<typeof setupApp>>;
@@ -50,7 +51,7 @@ const itemId = (name: string) =>
   (t.db.prepare(`SELECT id FROM inventory_items WHERE name = ?`).get(name) as { id: number }).id;
 
 describe('seed-consumables.sql', () => {
-  it('maps drop-off and consumable add-ons at 67 milli, repeatably, keeping owner edits', () => {
+  it('maps drop-off and consumable add-ons at 65 milli, repeatably, keeping owner edits', () => {
     t.db.prepare(`UPDATE service_consumables SET qty_milli = 250 WHERE service_id = 13`).run();
     t.db.exec(SEED);
     expect(
@@ -60,8 +61,8 @@ describe('seed-consumables.sql', () => {
     ).toEqual([
       { s: 13, q: 250 },
       { s: 13, q: 250 },
-      { s: 14, q: 67 },
-      { s: 14, q: 67 },
+      { s: 14, q: 65 },
+      { s: 14, q: 65 },
     ]);
     expect(
       t.db
@@ -71,9 +72,9 @@ describe('seed-consumables.sql', () => {
         )
         .all(),
     ).toEqual([
-      { name: 'Liquid detergent', item: 'Liquid detergent', q: 67 },
-      { name: 'Fabcon', item: 'Fabcon', q: 67 },
-      { name: 'Zonrox', item: 'Zonrox', q: 67 },
+      { name: 'Liquid detergent', item: 'Liquid detergent', q: 65 },
+      { name: 'Fabcon', item: 'Fabcon', q: 65 },
+      { name: 'Zonrox', item: 'Zonrox', q: 65 },
     ]);
     expect(t.db.prepare(`SELECT DISTINCT unit FROM inventory_items`).all()).toEqual([
       { unit: 'pcs' },
@@ -83,8 +84,8 @@ describe('seed-consumables.sql', () => {
 });
 
 describe('migration 0014 (litres to pcs)', () => {
-  it('converts seeded soap stock at 10 L per pc and 1:10 mappings to 67, and reverts', () => {
-    migrateDown(t.db, 2); // 0015, then 0014
+  it('converts seeded soap stock at 10 L per pc and 1:10 mappings to 67 (65 after 0016)', () => {
+    migrateDown(t.db, 3); // 0016, 0015, then 0014
     const units = () =>
       t.db
         .prepare(`SELECT DISTINCT unit, low_stock_threshold_milli AS th FROM inventory_items`)
@@ -92,7 +93,7 @@ describe('migration 0014 (litres to pcs)', () => {
     expect(units()).toEqual([{ unit: 'L', th: 2000 }]);
     t.db.exec(`UPDATE inventory_items SET quantity_milli = 25000`); // 25 L each
     t.db.exec(`UPDATE service_consumables SET qty_milli = 250 WHERE service_id = 13`); // owner edit
-    expect(migrateUp(t.db)).toHaveLength(2);
+    expect(migrateUp(t.db)).toHaveLength(3);
     expect(units()).toEqual([{ unit: 'pcs', th: 2000 }]);
     expect(stock()).toEqual({ 'Liquid detergent': 2500, Fabcon: 2500, Zonrox: 2500 });
     expect(
@@ -102,18 +103,18 @@ describe('migration 0014 (litres to pcs)', () => {
     ).toEqual([
       { s: 13, q: 250 },
       { s: 13, q: 250 },
-      { s: 14, q: 67 },
-      { s: 14, q: 67 },
+      { s: 14, q: 65 },
+      { s: 14, q: 65 },
     ]);
   });
 });
 
 describe('migration 0015 (shop services on, litre soaps to pcs)', () => {
   it('re-enables switched-off shop services and converts soaps re-created in litres', () => {
-    migrateDown(t.db, 1);
+    migrateDown(t.db, 2);
     t.db.exec(`UPDATE services SET is_active = 0 WHERE name LIKE 'Drop-off:%'`);
     t.db.exec(`UPDATE inventory_items SET unit = 'L', quantity_milli = 10000`); // 10 L each
-    expect(migrateUp(t.db)).toEqual(['0015_reactivate_shop_services']);
+    expect(migrateUp(t.db)).toEqual(['0015_reactivate_shop_services', '0016_soap_65_milli']);
     const on = t.db
       .prepare(`SELECT name FROM services WHERE is_active = 1 ORDER BY sort_order`)
       .all()
@@ -131,35 +132,69 @@ describe('migration 0015 (shop services on, litre soaps to pcs)', () => {
   });
 });
 
+describe('migration 0016 (65 milli, 10 pcs back to 1 pc)', () => {
+  it('moves the 67 default to 65, keeps owner edits, sets exact 10 pcs to 1 pc, and reverts', () => {
+    migrateDown(t.db, 1);
+    t.db.exec(`UPDATE service_consumables SET qty_milli = 250 WHERE service_id = 13`); // owner edit
+    t.db.exec(`UPDATE inventory_items SET quantity_milli = 10000 WHERE name <> 'Zonrox'`);
+    t.db.exec(`UPDATE inventory_items SET quantity_milli = 4000 WHERE name = 'Zonrox'`); // real stock
+    const maps = () =>
+      t.db
+        .prepare(
+          `SELECT qty_milli AS q FROM service_consumables UNION ALL SELECT qty_milli FROM addon_consumables`,
+        )
+        .all()
+        .map((r) => (r as { q: number }).q)
+        .sort();
+    expect(maps()).toEqual([250, 250, 67, 67, 67, 67, 67]);
+    expect(migrateUp(t.db)).toEqual(['0016_soap_65_milli']);
+    expect(maps()).toEqual([250, 250, 65, 65, 65, 65, 65]);
+    expect(stock()).toEqual({ 'Liquid detergent': 1000, Fabcon: 1000, Zonrox: 4000 });
+    expect(
+      t.db
+        .prepare(
+          `SELECT reason, delta_milli AS d FROM inventory_movements WHERE note LIKE 'MIG-16%'`,
+        )
+        .all(),
+    ).toEqual([
+      { reason: 'adjustment', d: -9000 },
+      { reason: 'adjustment', d: -9000 },
+    ]);
+    migrateDown(t.db, 1);
+    expect(stock()).toEqual({ 'Liquid detergent': 10000, Fabcon: 10000, Zonrox: 4000 });
+    expect(maps()).toEqual([250, 250, 67, 67, 67, 67, 67]);
+  });
+});
+
 describe('POST /orders deducts per load and per add-on', () => {
-  it('1-load drop-off deducts 1/15 pc detergent + fabcon; stock may go negative', async () => {
+  it('1-load drop-off deducts 0.065 pc detergent + fabcon; stock may go negative', async () => {
     await order({ loads: 1 });
-    expect(stock()).toEqual({ 'Liquid detergent': -67, Fabcon: -67, Zonrox: 0 });
+    expect(stock()).toEqual({ 'Liquid detergent': -65, Fabcon: -65, Zonrox: 0 });
   });
 
-  it('3-load drop-off deducts 3/15 pc of each, one movement per item', async () => {
+  it('3-load drop-off deducts 3 × 0.065 pc of each, one movement per item', async () => {
     const id = await order({ loads: 3 });
-    expect(stock()).toEqual({ 'Liquid detergent': -201, Fabcon: -201, Zonrox: 0 });
+    expect(stock()).toEqual({ 'Liquid detergent': -195, Fabcon: -195, Zonrox: 0 });
     expect(
       t.db
         .prepare(`SELECT reason, delta_milli AS d FROM inventory_movements WHERE order_id = ?`)
         .all(id),
     ).toEqual([
-      { reason: 'sale', d: -201 },
-      { reason: 'sale', d: -201 },
+      { reason: 'sale', d: -195 },
+      { reason: 'sale', d: -195 },
     ]);
   });
 
-  it('Zonrox qty 2 deducts 2/15 pc; dryer extension deducts nothing', async () => {
+  it('Zonrox qty 2 deducts 2 × 0.065 pc; dryer extension deducts nothing', async () => {
     await order({ serviceId: 15, addons: [{ addonId: 3, qty: 2 }] });
-    expect(stock()).toEqual({ 'Liquid detergent': 0, Fabcon: 0, Zonrox: -134 });
+    expect(stock()).toEqual({ 'Liquid detergent': 0, Fabcon: 0, Zonrox: -130 });
     await order({ serviceId: 15, addons: [{ addonId: 5, qty: 3 }] });
-    expect(stock()).toEqual({ 'Liquid detergent': 0, Fabcon: 0, Zonrox: -134 });
+    expect(stock()).toEqual({ 'Liquid detergent': 0, Fabcon: 0, Zonrox: -130 });
   });
 
   it('service and add-on use of the same item merge into one movement', async () => {
     const id = await order({ loads: 2, addons: [{ addonId: 1, qty: 1 }] });
-    expect(stock()['Liquid detergent']).toBe(-201);
+    expect(stock()['Liquid detergent']).toBe(-195);
     expect(
       t.db
         .prepare(`SELECT count(*) AS n FROM inventory_movements WHERE order_id = ? AND item_id = ?`)
@@ -189,7 +224,7 @@ describe('POST /orders deducts per load and per add-on', () => {
     ]);
     await order({ loads: 2, addons: [{ addonId: 3, qty: 2 }] });
     // Fabcon no longer mapped to service 13: only the first order took it.
-    expect(stock()).toEqual({ 'Liquid detergent': -467, Fabcon: -67, Zonrox: -100 });
+    expect(stock()).toEqual({ 'Liquid detergent': -465, Fabcon: -65, Zonrox: -100 });
     expect((await t.request('PUT', '/addons/99/consumables', { items: [] }, owner)).status).toBe(
       404,
     );
@@ -207,24 +242,32 @@ describe('POST /orders deducts per load and per add-on', () => {
 });
 
 describe('estimated remaining loads', () => {
-  it('1 pc at 1/15 pc per load is ~15 loads (rounded); empty or negative is 0', () => {
-    expect(DEFAULT_MILLI_PER_LOAD).toBe(67);
+  it('1 pc at 0.065 pc per load is ~15 loads (rounded); empty or negative is 0', () => {
+    expect(DEFAULT_MILLI_PER_LOAD).toBe(65);
+    expect(estimatedLoads(1000, 65)).toBe(15); // 15.38
     expect(estimatedLoads(1000)).toBe(15);
-    expect(estimatedLoads(12500)).toBe(187); // 186.6
+    expect(estimatedLoads(12500)).toBe(192); // 192.3
     expect(estimatedLoads(12550, 200)).toBe(63); // 62.75
     expect(estimatedLoads(12500, 200)).toBe(63); // 62.5 rounds half up
-    expect(estimatedLoads(33, 67)).toBe(0);
+    expect(estimatedLoads(32, 65)).toBe(0);
     expect(estimatedLoads(0)).toBe(0);
     expect(estimatedLoads(-400)).toBe(0);
+  });
+
+  it('shows 1 pc of soap as "1 pc · ~15 loads"', () => {
+    expect(stockWithLoads({ quantityMilli: 1000, unit: 'pcs', perLoadMilli: 65 })).toBe(
+      '1 pc · ~15 loads',
+    );
+    expect(stockWithLoads({ quantityMilli: 2000, unit: 'pcs' })).toBe('2 pcs · ~31 loads');
   });
 
   it('GET /inventory-items reports each item usage per load', async () => {
     const res = await t.request('GET', '/inventory-items', undefined, owner);
     const items = ((await res.json()) as { data: { name: string; perLoadMilli: number }[] }).data;
     expect(items.map((i) => [i.name, i.perLoadMilli])).toEqual([
-      ['Fabcon', 67],
-      ['Liquid detergent', 67],
-      ['Zonrox', 67],
+      ['Fabcon', 65],
+      ['Liquid detergent', 65],
+      ['Zonrox', 65],
     ]);
   });
 });

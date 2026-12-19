@@ -28,6 +28,7 @@ import {
   type Service,
   type Settings,
 } from '../lib/api';
+import { DEFAULT_MILLI_PER_LOAD } from '../../shared/inventory';
 import { centavosInput, dateTime, parseCentavos } from '../lib/format';
 
 const TABS = [
@@ -240,8 +241,8 @@ function SoapTab() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-muted">
-        Enter how many loads one unit covers. Default: 1 pc = 10 L = 15 loads. Services deduct per
-        load; add-ons deduct per quantity sold. Dryer extension uses no stock.
+        Enter how many loads one unit covers. Default: 1 pc = 15 loads (0.065 pc each). Services
+        deduct per load; add-ons deduct per quantity sold. Dryer extension uses no stock.
       </p>
       <Select
         label="Service or add-on"
@@ -274,8 +275,9 @@ type Target = {
 };
 
 // The owner thinks in "1 pc covers 15 loads"; the API stores milli-units used per load/add-on.
+// 15 is the shop default, 65 milli (1000/65 ≈ 15.4), not 1000/15 = 67.
 const perUnit = (qtyMilli: number) => String(Math.max(1, Math.round(1000 / qtyMilli)));
-const toMilli = (per: number) => Math.round(1000 / per);
+const toMilli = (per: number) => (per === 15 ? DEFAULT_MILLI_PER_LOAD : Math.round(1000 / per));
 
 function MappingEditor({ target, items }: { target: Target; items: Item[] }) {
   const [rows, setRows] = useState<MapRow[]>(

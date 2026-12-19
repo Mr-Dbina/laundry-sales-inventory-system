@@ -130,27 +130,32 @@ function SidebarBody({
         ))}
       </nav>
       <div className="flex-1" />
-      <button
-        type="button"
-        onClick={theme.toggle}
-        title={themeTitle}
-        aria-label={themeTitle}
-        className={cx(row, !wide && 'justify-center px-0')}
-      >
-        <ThemeIcon aria-hidden className="size-5 shrink-0" strokeWidth={1.5} />
-        <span className={cx(!wide && 'sr-only')}>{themeLabel}</span>
-      </button>
-      <div className={cx('border-t border-border pt-2', !wide && 'text-center')}>
-        {wide && <div className="truncate px-3 pb-1 text-sm font-medium">{user.displayName}</div>}
+      {/* Footer, top to bottom: mode toggle, Sign out, who is signed in. */}
+      <div className="flex flex-col gap-1 border-t border-border pt-2">
+        <button
+          type="button"
+          onClick={theme.toggle}
+          title={themeTitle}
+          aria-label={themeTitle}
+          className={cx(row, !wide && 'justify-center px-0')}
+        >
+          <ThemeIcon aria-hidden className="size-5 shrink-0" strokeWidth={1.5} />
+          <span className={cx(!wide && 'sr-only')}>{themeLabel}</span>
+        </button>
         <button
           type="button"
           onClick={logout}
           title={wide ? undefined : 'Sign out'}
-          className={cx(row, 'w-full', !wide && 'justify-center px-0')}
+          className={cx(row, !wide && 'justify-center px-0')}
         >
           <LogOut aria-hidden className="size-5 shrink-0" strokeWidth={1.5} />
           <span className={cx(!wide && 'sr-only')}>Sign out</span>
         </button>
+        {wide && (
+          <div data-testid="signed-in-as" className="truncate px-3 py-1 text-sm text-muted">
+            {owner ? 'owner' : `staff:${user.displayName}`}
+          </div>
+        )}
       </div>
     </div>
   );
