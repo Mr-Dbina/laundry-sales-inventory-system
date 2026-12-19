@@ -1,12 +1,16 @@
 // CMP-1, CMP-2, CMP-4, CMP-7 (inline alerts), CMP-8, CMP-9. Colors come from tokens only.
-import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, Eye, EyeOff, Loader2 } from 'lucide-react';
 import {
+  Fragment,
+  useEffect,
   useId,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
+  type CSSProperties,
   type InputHTMLAttributes,
+  type KeyboardEvent,
   type ReactNode,
-  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
 import type { OrderStatus, PaymentState } from '../../shared/pricing';
@@ -69,6 +73,19 @@ export function SubmitButton(props: ButtonProps) {
       {...props}
       disabled={props.disabled || !online}
       title={online ? props.title : OFFLINE_ERROR}
+    />
+  );
+}
+
+/** Square icon-only button; the label is both the accessible name and the tooltip. */
+export function IconButton({ label, className, ...rest }: ButtonProps & { label: string }) {
+  return (
+    <Button
+      size="sm"
+      aria-label={label}
+      title={label}
+      className={cx('min-w-11 px-0 sm:min-w-8', className)}
+      {...rest}
     />
   );
 }
@@ -137,9 +154,230 @@ export const Textarea = ({ className, ...p }: TextareaHTMLAttributes<HTMLTextAre
   <textarea className={cx(control, 'py-2', className)} rows={3} {...p} />
 );
 
-export const Select = ({ className, ...p }: SelectHTMLAttributes<HTMLSelectElement>) => (
-  <select className={cx(control, 'pr-8', className)} {...p} />
-);
+export type SelectOption = { value: string; label: string; group?: string };
+
+/** Custom dropdown (select-only combobox, WAI-ARIA APG): inset label, chevron, floating menu.
+ *  Arrow keys / Home / End move, Enter or Space picks, Escape closes, typing filters the list.
+ *  The menu is fixed-position so dialogs and scroll areas never clip it. */
+export function Select({
+  label,
+  options,
+  value,
+  onChange,
+  placeholder = 'Choose…',
+  error,
+  hint,
+  className,
+  id: fixedId,
+}: {
+  label: string;
+  options: SelectOption[];
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  error?: string | null;
+  hint?: ReactNode;
+  className?: string;
+  id?: string;
+}) {
+  const autoId = useId();
+  const id = fixedId ?? autoId;
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const [pos, setPos] = useState<CSSProperties>({});
+  const box = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLUListElement>(null);
+  const q = query.toLowerCase();
+  const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+  const selected = options.find((o) => o.value === value);
+  const note = error || hint;
+
+  const show = () => {
+    const r = box.current!.getBoundingClientRect();
+    const below = innerHeight - r.bottom - 12;
+    const up = below < 200 && r.top > below;
+    setPos({
+      left: r.left,
+      width: r.width,
+      maxHeight: Math.min(320, up ? r.top - 12 : below),
+      ...(up ? { bottom: innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
+    });
+    setQuery('');
+    setActive(Math.max(0, options.indexOf(selected!)));
+    setOpen(true);
+  };
+  const choose = (o?: SelectOption) => {
+    if (o) onChange(o.value);
+    setOpen(false);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const shut = (e: Event) => {
+      const t = e.target as Node;
+      if (!menu.current?.contains(t) && (e.type !== 'pointerdown' || !box.current?.contains(t)))
+        setOpen(false);
+    };
+    const resize = () => setOpen(false);
+    document.addEventListener('pointerdown', shut);
+    addEventListener('scroll', shut, true);
+    addEventListener('resize', resize);
+    return () => {
+      document.removeEventListener('pointerdown', shut);
+      removeEventListener('scroll', shut, true);
+      removeEventListener('resize', resize);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-o${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [open, active, id]);
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (!open) {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key) || printable) {
+        e.preventDefault();
+        show();
+        if (printable && e.key !== ' ') setQuery(e.key);
+      }
+      return;
+    }
+    const last = shown.length - 1;
+    const move = (i: number) => {
+      e.preventDefault();
+      setActive(Math.max(0, Math.min(i, last)));
+    };
+    if (e.key === 'ArrowDown') move(active + 1);
+    else if (e.key === 'ArrowUp') move(active - 1);
+    else if (e.key === 'Home') move(0);
+    else if (e.key === 'End') move(last);
+    else if (e.key === 'Enter' || (e.key === ' ' && !query)) {
+      e.preventDefault();
+      choose(shown[active]);
+    } else if (e.key === 'Escape') {
+      // Keep a surrounding <dialog> open: Escape only closes the menu.
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+    } else if (e.key === 'Tab') setOpen(false);
+    else if (e.key === 'Backspace') {
+      e.preventDefault();
+      setQuery((x) => x.slice(0, -1));
+      setActive(0);
+    } else if (printable) {
+      e.preventDefault();
+      setQuery((x) => x + e.key);
+      setActive(0);
+    }
+  };
+
+  return (
+    <div className={cx('flex flex-col gap-1', className)}>
+      <div
+        ref={box}
+        id={id}
+        role="combobox"
+        tabIndex={0}
+        aria-labelledby={`${id}-label`}
+        aria-haspopup="listbox"
+        aria-controls={`${id}-list`}
+        aria-expanded={open}
+        aria-activedescendant={open && shown[active] ? `${id}-o${active}` : undefined}
+        aria-describedby={note ? `${id}-note` : undefined}
+        aria-invalid={error ? true : undefined}
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={onKey}
+        className="relative min-h-14 w-full min-w-0 cursor-pointer rounded-xl border border-border bg-surface-2 px-3 pt-6 pb-1.5 text-left text-text transition-colors hover:border-muted aria-expanded:border-accent aria-[invalid=true]:border-danger"
+      >
+        <span
+          id={`${id}-label`}
+          className="pointer-events-none absolute top-1.5 left-3 text-xs font-medium text-muted"
+        >
+          {label}
+        </span>
+        <span className={cx('block truncate pr-7', !selected && 'text-muted')}>
+          {query ? `Filter: ${query}` : (selected?.label ?? placeholder)}
+        </span>
+        <ChevronDown
+          aria-hidden
+          className={cx(
+            'absolute top-1/2 right-3 size-5 -translate-y-1/2 text-muted transition-transform',
+            open && 'rotate-180',
+          )}
+        />
+      </div>
+      {open && (
+        <ul
+          ref={menu}
+          id={`${id}-list`}
+          role="listbox"
+          aria-labelledby={`${id}-label`}
+          style={pos}
+          className="fixed z-50 overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-2xl"
+        >
+          {shown.length ? (
+            shown.map((o, i) => (
+              <Fragment key={o.value}>
+                {o.group && o.group !== shown[i - 1]?.group && (
+                  <li
+                    role="presentation"
+                    className="px-3 pt-2 pb-1 text-xs font-semibold text-muted"
+                  >
+                    {o.group}
+                  </li>
+                )}
+                <li
+                  id={`${id}-o${i}`}
+                  role="option"
+                  aria-selected={o.value === value}
+                  // Keep focus on the combobox so keyboard and screen-reader state stay put.
+                  onPointerDown={(e) => e.preventDefault()}
+                  onPointerMove={() => setActive(i)}
+                  onClick={() => choose(o)}
+                  className={cx(
+                    'flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-lg px-3 sm:min-h-10',
+                    i === active && 'bg-surface-2',
+                    o.value === value && 'font-semibold text-accent-text',
+                  )}
+                >
+                  <span className="min-w-0 break-words">{o.label}</span>
+                  {o.value === value && <Check aria-hidden className="size-4 shrink-0" />}
+                </li>
+              </Fragment>
+            ))
+          ) : (
+            <li role="presentation" className="px-3 py-2 text-sm text-muted">
+              No match
+            </li>
+          )}
+        </ul>
+      )}
+      {error ? (
+        <p
+          id={`${id}-note`}
+          role="alert"
+          className="flex items-center gap-1 text-sm text-danger-text"
+        >
+          <AlertCircle aria-hidden className="size-4 shrink-0" />
+          {error}
+        </p>
+      ) : (
+        hint && (
+          <p id={`${id}-note`} className="text-sm text-muted">
+            {hint}
+          </p>
+        )
+      )}
+    </div>
+  );
+}
+
+/** Keystroke guards for numbers-only fields: pass the new value, apply it only when it matches. */
+export const DIGITS = /^\d{0,9}$/;
+export const DECIMAL = /^\d{0,9}(\.\d{0,3})?$/;
+export const SIGNED_DECIMAL = /^-?\d{0,9}(\.\d{0,3})?$/;
 
 export function PasswordInput(p: InputHTMLAttributes<HTMLInputElement>) {
   const [show, setShow] = useState(false);

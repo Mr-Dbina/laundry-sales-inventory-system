@@ -48,6 +48,7 @@ describe('auth on every new catalog route', () => {
     ['PATCH', '/inventory-items/1', { unit: 'g' }, 'inventory.manage'],
     ['POST', '/inventory-items/1/restock', { qtyMilli: 1 }, 'inventory.manage'],
     ['POST', '/inventory-items/1/adjust', { deltaMilli: 1, note: 'x' }, 'inventory.manage'],
+    ['DELETE', '/inventory-items/1', undefined, 'inventory.manage'],
   ];
   it.each(routes)(
     '%s %s: 401 without session, 403 for staff without access',
@@ -67,7 +68,7 @@ describe('auth on every new catalog route', () => {
   it('staff with inventory.manage can manage items', async () => {
     await call('PATCH', '/users/2', { permissions: { 'inventory.manage': true } });
     expect(
-      (await call('POST', '/inventory-items', { name: 'Soap', unit: 'pc' }, staff)).status,
+      (await call('POST', '/inventory-items', { name: 'Soap', unit: 'pcs' }, staff)).status,
     ).toBe(201);
   });
 });
@@ -208,6 +209,12 @@ describe('inventory (API-12 to API-16)', () => {
     });
     expect((await newItem({ name: 'detergent' })).status).toBe(409);
     expect((await newItem({ name: 'X', unit: '  ' })).status).toBe(400);
+    expect((await newItem({ name: 'X', unit: 'g' })).status).toBe(400);
+    expect((await newItem({ name: 'X', unit: 'pc' })).status).toBe(400);
+    // Any case in, stored as kg / L / pcs.
+    expect((await newItem({ name: 'U1', unit: ' l ' })).body.data.unit).toBe('L');
+    expect((await newItem({ name: 'U2', unit: 'KG' })).body.data.unit).toBe('kg');
+    expect((await newItem({ name: 'U3', unit: 'Pcs' })).body.data.unit).toBe('pcs');
     expect((await newItem({ name: 'Y', lowStockThresholdMilli: -1 })).status).toBe(400);
     expect((await newItem({ name: 'Z', lowStockThresholdMilli: 0 })).status).toBe(201);
   });
@@ -247,15 +254,15 @@ describe('inventory (API-12 to API-16)', () => {
     expect((await call('POST', '/inventory-items/999/restock', { qtyMilli: 5 })).status).toBe(404);
   });
 
-  it('adjust needs a note, allows negative stock, and logs the reason', async () => {
+  it('adjust defaults the note, allows negative stock, and logs the reason', async () => {
     const a = (await newItem()).body.data;
     const noNote = await call('POST', `/inventory-items/${a.id}/adjust`, { deltaMilli: -1500 });
-    expect(noNote.status).toBe(400);
-    expect(noNote.body.error.code).toBe('VALIDATION_ERROR');
+    expect(noNote.status).toBe(201);
+    expect(noNote.body.data.movement.note).toBe('manual adjustment');
     expect(
-      (await call('POST', `/inventory-items/${a.id}/adjust`, { deltaMilli: -1500, note: ' ' }))
-        .status,
-    ).toBe(400);
+      (await call('POST', `/inventory-items/${a.id}/adjust`, { deltaMilli: 1500, note: ' ' })).body
+        .data.movement.note,
+    ).toBe('manual adjustment');
     expect(
       (await call('POST', `/inventory-items/${a.id}/adjust`, { deltaMilli: 0, note: 'x' })).status,
     ).toBe(400);
@@ -275,7 +282,27 @@ describe('inventory (API-12 to API-16)', () => {
     expect(res.status).toBe(201);
     expect(res.body.data.item.quantityMilli).toBe(-1500);
     const mv = t.db.prepare(`SELECT reason, delta_milli AS d, note FROM inventory_movements`).all();
-    expect(mv).toEqual([{ reason: 'adjustment', d: -1500, note: 'spilled' }]);
+    expect(mv).toEqual([
+      { reason: 'adjustment', d: -1500, note: 'manual adjustment' },
+      { reason: 'adjustment', d: 1500, note: 'manual adjustment' },
+      { reason: 'adjustment', d: -1500, note: 'spilled' },
+    ]);
+  });
+
+  it('delete is soft: hidden, unmapped, history kept, name freed', async () => {
+    const a = (await newItem()).body.data;
+    await call('PUT', '/services/13/consumables', { items: [{ itemId: a.id, qtyMilli: 100 }] });
+    await call('POST', `/inventory-items/${a.id}/restock`, { qtyMilli: 5000 });
+    const res = await call('DELETE', `/inventory-items/${a.id}`);
+    expect(res.status).toBe(200);
+    expect((await call('GET', '/inventory-items')).body.data).toHaveLength(0);
+    const svc = (await call('GET', '/services')).body.data.find((s: { id: number }) => s.id === 13);
+    expect(svc.consumables).toEqual([]);
+    expect(t.db.prepare(`SELECT count(*) AS n FROM inventory_movements`).get()).toEqual({ n: 1 });
+    expect(t.db.prepare(`SELECT is_active AS a FROM inventory_items`).get()).toEqual({ a: 0 });
+    expect(actions()).toContain('item.deleted');
+    expect((await newItem()).status).toBe(201);
+    expect((await call('DELETE', '/inventory-items/999')).status).toBe(404);
   });
 });
 

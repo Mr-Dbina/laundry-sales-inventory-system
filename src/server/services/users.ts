@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { DEFAULT_STAFF_PERMISSIONS, type Permissions } from '../../shared/permissions.js';
 import type { Orm } from '../db/orm.js';
 import { users } from '../db/schema.js';
@@ -38,12 +38,42 @@ export const findByUsername = (orm: Orm, username: string) =>
 
 function getUser(orm: Orm, id: number): UserRow {
   const row = orm.select().from(users).where(eq(users.id, id)).get();
-  if (!row) throw new AppError('USER_NOT_FOUND', 404, 'User not found.');
+  if (!row || row.deletedAt) throw new AppError('USER_NOT_FOUND', 404, 'User not found.');
   return row;
 }
 
 export const listUsers = (orm: Orm) =>
-  orm.select().from(users).orderBy(asc(users.id)).all().map(toPublicUser);
+  orm
+    .select()
+    .from(users)
+    .where(isNull(users.deletedAt))
+    .orderBy(asc(users.id))
+    .all()
+    .map(toPublicUser);
+
+/** Soft delete (owner cannot be removed): signs the user out, hides them, and frees the
+ *  username by renaming it; orders, payments and audit rows keep their author. */
+export function deleteUser(orm: Orm, actorId: number, id: number) {
+  return orm.transaction((tx) => {
+    const before = getUser(tx as Orm, id);
+    if (before.role === 'owner')
+      throw new AppError('OWNER_PROTECTED', 409, 'The owner account cannot be removed.');
+    const now = new Date().toISOString();
+    const suffix = `#${id}`;
+    tx.update(users)
+      .set({
+        isActive: false,
+        deletedAt: now,
+        username: `${before.username.slice(0, 40 - suffix.length)}${suffix}`,
+        updatedAt: now,
+      })
+      .where(eq(users.id, id))
+      .run();
+    deleteUserSessions(tx as Orm, id);
+    writeAudit(tx as Orm, actorId, 'user.deleted', 'user', id, { username: before.username });
+    return { id };
+  });
+}
 
 export async function createStaff(
   orm: Orm,

@@ -1,8 +1,9 @@
-// 1:10 soap ratio (owner, 2026-12-19): 100 milli-units (0.1 unit) per load for drop-off
-// detergent and fabcon, and per qty for consumable add-ons. Mapping from scripts/seed-consumables.sql.
+// Soap ratio (owner, 2026-12-19): 1 pc = 10 L = 15 loads, so 67 milli-units (1/15 pc) per load for
+// drop-off detergent and fabcon, and per qty for consumable add-ons. Mapping from scripts/seed-consumables.sql.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { migrateDown, migrateUp } from '../src/server/db/migrate';
 import { DEFAULT_MILLI_PER_LOAD, estimatedLoads } from '../src/shared/inventory';
 import { OWNER_PASSWORD, setupApp } from './helpers';
 
@@ -49,7 +50,7 @@ const itemId = (name: string) =>
   (t.db.prepare(`SELECT id FROM inventory_items WHERE name = ?`).get(name) as { id: number }).id;
 
 describe('seed-consumables.sql', () => {
-  it('maps drop-off and consumable add-ons at 100 milli, repeatably, keeping owner edits', () => {
+  it('maps drop-off and consumable add-ons at 67 milli, repeatably, keeping owner edits', () => {
     t.db.prepare(`UPDATE service_consumables SET qty_milli = 250 WHERE service_id = 13`).run();
     t.db.exec(SEED);
     expect(
@@ -59,8 +60,8 @@ describe('seed-consumables.sql', () => {
     ).toEqual([
       { s: 13, q: 250 },
       { s: 13, q: 250 },
-      { s: 14, q: 100 },
-      { s: 14, q: 100 },
+      { s: 14, q: 67 },
+      { s: 14, q: 67 },
     ]);
     expect(
       t.db
@@ -70,43 +71,72 @@ describe('seed-consumables.sql', () => {
         )
         .all(),
     ).toEqual([
-      { name: 'Liquid detergent', item: 'Liquid detergent', q: 100 },
-      { name: 'Fabcon', item: 'Fabcon', q: 100 },
-      { name: 'Zonrox', item: 'Zonrox', q: 100 },
+      { name: 'Liquid detergent', item: 'Liquid detergent', q: 67 },
+      { name: 'Fabcon', item: 'Fabcon', q: 67 },
+      { name: 'Zonrox', item: 'Zonrox', q: 67 },
+    ]);
+    expect(t.db.prepare(`SELECT DISTINCT unit FROM inventory_items`).all()).toEqual([
+      { unit: 'pcs' },
     ]);
     expect(t.db.prepare(`SELECT count(*) AS n FROM inventory_items`).get()).toEqual({ n: 3 });
   });
 });
 
+describe('migration 0014 (litres to pcs)', () => {
+  it('converts seeded soap stock at 10 L per pc and 1:10 mappings to 67, and reverts', () => {
+    migrateDown(t.db, 1);
+    const units = () =>
+      t.db
+        .prepare(`SELECT DISTINCT unit, low_stock_threshold_milli AS th FROM inventory_items`)
+        .all();
+    expect(units()).toEqual([{ unit: 'L', th: 2000 }]);
+    t.db.exec(`UPDATE inventory_items SET quantity_milli = 25000`); // 25 L each
+    t.db.exec(`UPDATE service_consumables SET qty_milli = 250 WHERE service_id = 13`); // owner edit
+    expect(migrateUp(t.db)).toHaveLength(1);
+    expect(units()).toEqual([{ unit: 'pcs', th: 2000 }]);
+    expect(stock()).toEqual({ 'Liquid detergent': 2500, Fabcon: 2500, Zonrox: 2500 });
+    expect(
+      t.db
+        .prepare(`SELECT service_id AS s, qty_milli AS q FROM service_consumables ORDER BY 1, 2`)
+        .all(),
+    ).toEqual([
+      { s: 13, q: 250 },
+      { s: 13, q: 250 },
+      { s: 14, q: 67 },
+      { s: 14, q: 67 },
+    ]);
+  });
+});
+
 describe('POST /orders deducts per load and per add-on', () => {
-  it('1-load drop-off deducts 0.1 detergent + 0.1 fabcon; stock may go negative', async () => {
+  it('1-load drop-off deducts 1/15 pc detergent + fabcon; stock may go negative', async () => {
     await order({ loads: 1 });
-    expect(stock()).toEqual({ 'Liquid detergent': -100, Fabcon: -100, Zonrox: 0 });
+    expect(stock()).toEqual({ 'Liquid detergent': -67, Fabcon: -67, Zonrox: 0 });
   });
 
-  it('3-load drop-off deducts 0.3 of each, one movement per item', async () => {
+  it('3-load drop-off deducts 3/15 pc of each, one movement per item', async () => {
     const id = await order({ loads: 3 });
-    expect(stock()).toEqual({ 'Liquid detergent': -300, Fabcon: -300, Zonrox: 0 });
+    expect(stock()).toEqual({ 'Liquid detergent': -201, Fabcon: -201, Zonrox: 0 });
     expect(
       t.db
         .prepare(`SELECT reason, delta_milli AS d FROM inventory_movements WHERE order_id = ?`)
         .all(id),
     ).toEqual([
-      { reason: 'sale', d: -300 },
-      { reason: 'sale', d: -300 },
+      { reason: 'sale', d: -201 },
+      { reason: 'sale', d: -201 },
     ]);
   });
 
-  it('Zonrox qty 2 deducts 0.2; dryer extension deducts nothing', async () => {
+  it('Zonrox qty 2 deducts 2/15 pc; dryer extension deducts nothing', async () => {
     await order({ serviceId: 15, addons: [{ addonId: 3, qty: 2 }] });
-    expect(stock()).toEqual({ 'Liquid detergent': 0, Fabcon: 0, Zonrox: -200 });
+    expect(stock()).toEqual({ 'Liquid detergent': 0, Fabcon: 0, Zonrox: -134 });
     await order({ serviceId: 15, addons: [{ addonId: 5, qty: 3 }] });
-    expect(stock()).toEqual({ 'Liquid detergent': 0, Fabcon: 0, Zonrox: -200 });
+    expect(stock()).toEqual({ 'Liquid detergent': 0, Fabcon: 0, Zonrox: -134 });
   });
 
   it('service and add-on use of the same item merge into one movement', async () => {
     const id = await order({ loads: 2, addons: [{ addonId: 1, qty: 1 }] });
-    expect(stock()['Liquid detergent']).toBe(-300);
+    expect(stock()['Liquid detergent']).toBe(-201);
     expect(
       t.db
         .prepare(`SELECT count(*) AS n FROM inventory_movements WHERE order_id = ? AND item_id = ?`)
@@ -132,11 +162,11 @@ describe('POST /orders deducts per load and per add-on', () => {
     );
     expect(res.status).toBe(200);
     expect(((await res.json()) as { data: { consumables: unknown[] } }).data.consumables).toEqual([
-      { itemId: itemId('Zonrox'), itemName: 'Zonrox', unit: 'L', itemActive: true, qtyMilli: 50 },
+      { itemId: itemId('Zonrox'), itemName: 'Zonrox', unit: 'pcs', itemActive: true, qtyMilli: 50 },
     ]);
     await order({ loads: 2, addons: [{ addonId: 3, qty: 2 }] });
     // Fabcon no longer mapped to service 13: only the first order took it.
-    expect(stock()).toEqual({ 'Liquid detergent': -500, Fabcon: -100, Zonrox: -100 });
+    expect(stock()).toEqual({ 'Liquid detergent': -467, Fabcon: -67, Zonrox: -100 });
     expect((await t.request('PUT', '/addons/99/consumables', { items: [] }, owner)).status).toBe(
       404,
     );
@@ -154,10 +184,13 @@ describe('POST /orders deducts per load and per add-on', () => {
 });
 
 describe('estimated remaining loads', () => {
-  it('12.5 L at 0.1 L/load is ~125 loads; empty or negative is 0', () => {
-    expect(DEFAULT_MILLI_PER_LOAD).toBe(100);
-    expect(estimatedLoads(12500)).toBe(125);
-    expect(estimatedLoads(12550, 200)).toBe(62);
+  it('1 pc at 1/15 pc per load is ~15 loads (rounded); empty or negative is 0', () => {
+    expect(DEFAULT_MILLI_PER_LOAD).toBe(67);
+    expect(estimatedLoads(1000)).toBe(15);
+    expect(estimatedLoads(12500)).toBe(187); // 186.6
+    expect(estimatedLoads(12550, 200)).toBe(63); // 62.75
+    expect(estimatedLoads(12500, 200)).toBe(63); // 62.5 rounds half up
+    expect(estimatedLoads(33, 67)).toBe(0);
     expect(estimatedLoads(0)).toBe(0);
     expect(estimatedLoads(-400)).toBe(0);
   });
@@ -166,9 +199,9 @@ describe('estimated remaining loads', () => {
     const res = await t.request('GET', '/inventory-items', undefined, owner);
     const items = ((await res.json()) as { data: { name: string; perLoadMilli: number }[] }).data;
     expect(items.map((i) => [i.name, i.perLoadMilli])).toEqual([
-      ['Fabcon', 100],
-      ['Liquid detergent', 100],
-      ['Zonrox', 100],
+      ['Fabcon', 67],
+      ['Liquid detergent', 67],
+      ['Zonrox', 67],
     ]);
   });
 });

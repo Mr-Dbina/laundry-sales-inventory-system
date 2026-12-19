@@ -40,13 +40,23 @@ type Modal =
   | { kind: 'create' }
   | { kind: 'edit'; user: StaffUser }
   | { kind: 'password'; username: string; password: string }
+  | { kind: 'delete'; user: StaffUser }
   | null;
 
 export function StaffPage() {
   usePageTitle('Staff');
   const [modal, setModal] = useState<Modal>(null);
   const toast = useToast();
+  const qc = useQueryClient();
   const query = useQuery({ queryKey: qk.users, queryFn: () => api<StaffUser[]>('GET', '/users') });
+  const remove = useMutation({
+    mutationFn: (u: StaffUser) => api('DELETE', `/users/${u.id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.users });
+      toast('Staff removed.');
+      setModal(null);
+    },
+  });
   const reset = useMutation({
     mutationFn: (u: StaffUser) =>
       api<{ temporaryPassword: string }>('POST', `/users/${u.id}/reset-password`),
@@ -119,6 +129,17 @@ export function StaffPage() {
                     >
                       Reset password
                     </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => {
+                        remove.reset();
+                        setModal({ kind: 'delete', user: u });
+                      }}
+                      aria-label={`Remove ${u.displayName}`}
+                    >
+                      Remove
+                    </Button>
                   </div>
                 ),
             },
@@ -132,6 +153,32 @@ export function StaffPage() {
         />
       )}
       {modal?.kind === 'edit' && <StaffForm user={modal.user} onClose={() => setModal(null)} />}
+      {modal?.kind === 'delete' && (
+        <Dialog
+          title={`Remove ${modal.user.displayName}?`}
+          onClose={() => setModal(null)}
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setModal(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                loading={remove.isPending}
+                onClick={() => remove.mutate(modal.user)}
+              >
+                Remove staff
+              </Button>
+            </div>
+          }
+        >
+          {remove.isError && <Alert>{errorMessage(remove.error)}</Alert>}
+          <p>
+            <span className="font-mono">{modal.user.username}</span> is signed out and can no longer
+            sign in. Orders and payments they recorded stay in the history.
+          </p>
+        </Dialog>
+      )}
       {modal?.kind === 'password' && (
         <Dialog
           title="Temporary password"

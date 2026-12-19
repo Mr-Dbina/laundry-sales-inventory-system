@@ -4,7 +4,13 @@ import { PERMISSION_KEYS } from '../../shared/permissions.js';
 import type { Orm } from '../db/orm.js';
 import { requireOwner } from '../middleware/auth.js';
 import { parseBody, parseValue } from '../middleware/validate.js';
-import { createStaff, listUsers, resetPassword, updateUser } from '../services/users.js';
+import {
+  createStaff,
+  deleteUser,
+  listUsers,
+  resetPassword,
+  updateUser,
+} from '../services/users.js';
 import type { AppEnv } from '../types.js';
 
 const permissionsSchema = z
@@ -53,6 +59,11 @@ export function userRoutes(orm: Orm) {
     const body = await parseBody(c, updateSchema);
     const data = updateUser(orm, c.get('user')!.id, id, body);
     return c.json({ success: true, data, error: null });
+  });
+
+  app.delete('/users/:id', (c) => {
+    const id = parseValue(idSchema, c.req.param('id'));
+    return c.json({ success: true, data: deleteUser(orm, c.get('user')!.id, id), error: null });
   });
 
   app.post('/users/:id/reset-password', async (c) => {

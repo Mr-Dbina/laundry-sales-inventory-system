@@ -163,7 +163,7 @@ export function DashboardPage({ user }: { user: User }) {
             />
             <Kpi label="Orders today" value={String(s.ordersToday)} />
             <Kpi label="Collected today" value={peso(s.collectedTodayCentavos)} />
-            <Kpi label="Utang" value={peso(s.utangCentavos)} to="/reports?tab=utang" />
+            <Kpi label="Not paid" value={peso(s.utangCentavos)} to="/reports?tab=utang" />
           </div>
 
           <Card
@@ -251,7 +251,7 @@ export function DashboardPage({ user }: { user: User }) {
 /** Owner card: each low item with stock and the loads it still covers. */
 function LowStock({ count }: { count: number }) {
   const items = useQuery({
-    queryKey: qk.items(false),
+    queryKey: qk.items,
     queryFn: () => api<Item[]>('GET', '/inventory-items'),
     enabled: count > 0,
   }).data?.filter((i) => i.isLow);

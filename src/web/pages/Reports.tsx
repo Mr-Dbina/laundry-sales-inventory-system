@@ -12,6 +12,7 @@ import {
   Field,
   Input,
   PageHeader,
+  Select,
   SkeletonRows,
   cx,
 } from '../components/ui';
@@ -21,7 +22,7 @@ import { kg, manilaToday, orderNo, peso } from '../lib/format';
 const TABS = [
   ['sales', 'Sales by service'],
   ['payments', 'Payments by method'],
-  ['utang', 'Utang'],
+  ['utang', 'Not paid'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -93,7 +94,7 @@ export function ReportsPage() {
 
   const exportCsv = () => {
     if (tab === 'utang')
-      return downloadCsv(`utang-${manilaToday()}.csv`, [
+      return downloadCsv(`not-paid-${manilaToday()}.csv`, [
         ['Order #', 'Customer', 'Phone', 'Balance (PHP)', 'Age (days)'],
         ...(utang.data ?? []).map((o) => [
           o.id,
@@ -138,18 +139,17 @@ export function ReportsPage() {
               )}
             </Field>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {p.map(([label, f, t]) => (
-              <Button
-                key={label}
-                size="sm"
-                aria-pressed={from === f && to === t}
-                onClick={() => set({ from: f, to: t })}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
+          <Select
+            label="Date range"
+            className="lg:w-56"
+            options={p.map(([label]) => ({ value: label, label }))}
+            value={p.find(([, f, t]) => from === f && to === t)?.[0] ?? ''}
+            placeholder="Custom"
+            onChange={(v) => {
+              const [, f, t] = p.find(([label]) => label === v)!;
+              set({ from: f, to: t });
+            }}
+          />
         </div>
       )}
 
@@ -232,7 +232,7 @@ export function ReportsPage() {
           <EmptyState message="No unpaid balances." />
         ) : (
           <DataTable
-            caption="Utang"
+            caption="Not paid"
             rows={utang.data}
             rowKey={(o) => o.id}
             columns={[

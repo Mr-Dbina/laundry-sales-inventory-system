@@ -15,6 +15,7 @@ export const users = sqliteTable('users', {
   lastLoginAt: text('last_login_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
+  deletedAt: text('deleted_at'),
 });
 
 export const sessions = sqliteTable('sessions', {

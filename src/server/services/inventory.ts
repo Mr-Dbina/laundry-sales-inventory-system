@@ -62,7 +62,7 @@ export function listItems(orm: Orm, includeArchived: boolean) {
 }
 
 /** Usage per load for the loads estimate: the largest service mapping, else the largest
- *  add-on mapping, else null (the UI then uses the 1:10 default). */
+ *  add-on mapping, else null (the UI then uses the 15-loads-per-pc default). */
 function perLoadMilli(orm: Orm, itemId: number): number | null {
   const max = (t: typeof serviceConsumables | typeof addonConsumables) =>
     orm
@@ -105,6 +105,23 @@ export function updateItem(orm: Orm, actorId: number, id: number, patch: ItemPat
       .get()!;
     writeAudit(t, actorId, 'item.updated', 'item', id, { old: toItem(before), new: toItem(after) });
     return toItem(after);
+  });
+}
+
+/** Soft delete: hidden from every list, order history and movements stay. Its soap mappings go
+ *  too, so a deleted item is never deducted again. */
+export function deleteItem(orm: Orm, actorId: number, id: number) {
+  return orm.transaction((tx) => {
+    const t = tx as Orm;
+    getItem(t, id);
+    t.update(inventoryItems)
+      .set({ isActive: false, updatedAt: new Date().toISOString() })
+      .where(eq(inventoryItems.id, id))
+      .run();
+    t.delete(serviceConsumables).where(eq(serviceConsumables.itemId, id)).run();
+    t.delete(addonConsumables).where(eq(addonConsumables.itemId, id)).run();
+    writeAudit(t, actorId, 'item.deleted', 'item', id);
+    return { id };
   });
 }
 

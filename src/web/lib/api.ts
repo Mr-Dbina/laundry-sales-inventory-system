@@ -73,7 +73,7 @@ export const qk = {
   order: (id: number) => ['order', id] as const,
   services: ['services'] as const,
   addons: ['addons'] as const,
-  items: (includeArchived: boolean) => ['items', includeArchived] as const,
+  items: ['items'] as const,
   summary: (date: string) => ['summary', date] as const,
   series: (period: string) => ['series', period] as const,
   report: (name: string, params: object) => ['report', name, params] as const,
@@ -186,7 +186,7 @@ export type Item = {
   lowStockThresholdMilli: number;
   isLow: boolean;
   isActive: boolean;
-  /** Largest mapped use per load; null when unmapped (UI assumes the 1:10 default). */
+  /** Largest mapped use per load; null when unmapped (UI assumes 15 loads per pc). */
   perLoadMilli?: number | null;
 };
 

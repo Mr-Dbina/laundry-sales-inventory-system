@@ -179,6 +179,37 @@ describe('TEST-3 deactivated user', () => {
   });
 });
 
+describe('staff removal (soft delete)', () => {
+  it('signs out, hides, frees the username, keeps history; owner is protected', async () => {
+    const owner = await t.login('admin', OWNER_PASSWORD);
+    const staff = await t.login('maria', STAFF_PASSWORD);
+    const res = await t.request('DELETE', '/users/2', undefined, owner);
+    expect(res.status).toBe(200);
+    expect((await t.request('GET', '/auth/me', undefined, staff)).status).toBe(401);
+    const list = (await (await t.request('GET', '/users', undefined, owner)).json()).data;
+    expect(list.map((u: { id: number }) => u.id)).toEqual([1]);
+    expect(
+      (await t.request('POST', '/auth/login', { username: 'maria', password: STAFF_PASSWORD }))
+        .status,
+    ).toBe(401);
+    expect(t.db.prepare(`SELECT username, is_active AS a FROM users WHERE id = 2`).get()).toEqual({
+      username: 'maria#2',
+      a: 0,
+    });
+    // Gone for every other user route; the username can be reused.
+    expect((await t.request('DELETE', '/users/2', undefined, owner)).status).toBe(404);
+    expect((await t.request('PATCH', '/users/2', { isActive: true }, owner)).status).toBe(404);
+    expect(
+      (await t.request('POST', '/users', { username: 'maria', displayName: 'Maria' }, owner))
+        .status,
+    ).toBe(201);
+
+    const own = await t.request('DELETE', '/users/1', undefined, owner);
+    expect(own.status).toBe(409);
+    expect((await own.json()).error.code).toBe('OWNER_PROTECTED');
+  });
+});
+
 describe('TEST-4 role and permission enforcement', () => {
   it('rejects staff and anonymous requests on owner routes', async () => {
     const staff = await t.login('maria', STAFF_PASSWORD);
@@ -187,6 +218,7 @@ describe('TEST-4 role and permission enforcement', () => {
       ['POST', '/users', { username: 'joe', displayName: 'Joe' }],
       ['PATCH', '/users/2', { displayName: 'X' }],
       ['POST', '/users/1/reset-password', undefined],
+      ['DELETE', '/users/2', undefined],
     ] as const) {
       expect((await t.request(method, path, body, staff)).status, `${method} ${path}`).toBe(403);
       expect((await t.request(method, path, body)).status, `anon ${method} ${path}`).toBe(401);

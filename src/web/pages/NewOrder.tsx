@@ -248,7 +248,7 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
             />
           )}
         </Field>
-        <Field
+        <Select
           id="no-serviceId"
           label="Service"
           error={errors.serviceId}
@@ -256,18 +256,14 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
             service &&
             `${peso(service.pricePerLoadCentavos)} per load${service.includesSoap ? '. Soap is deducted automatically for this service.' : ''}`
           }
-        >
-          {(a) => (
-            <Select {...a} value={d.serviceId} onChange={(e) => set('serviceId')(e.target.value)}>
-              <option value="">{services.isPending ? 'Loading…' : 'Choose a service'}</option>
-              {active.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} · {peso(s.pricePerLoadCentavos)}/load
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
+          value={d.serviceId}
+          onChange={set('serviceId')}
+          placeholder={services.isPending ? 'Loading…' : 'Choose a service'}
+          options={active.map((s) => ({
+            value: String(s.id),
+            label: `${s.name} · ${peso(s.pricePerLoadCentavos)}/load`,
+          }))}
+        />
         <Field id="no-weight" label="Weight (kg)" error={errors.weight}>
           {(a) => (
             <Input

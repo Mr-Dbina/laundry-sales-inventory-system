@@ -307,17 +307,15 @@ export function EditOrderModal({
     >
       <form id="edit" onSubmit={submit} noValidate className="flex flex-col gap-4">
         {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
-        <Field label="Service">
-          {(a) => (
-            <Select {...a} value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
-              {options.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} · {peso(s.pricePerLoadCentavos)}/load
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
+        <Select
+          label="Service"
+          value={serviceId}
+          onChange={setServiceId}
+          options={options.map((s) => ({
+            value: String(s.id),
+            label: `${s.name} · ${peso(s.pricePerLoadCentavos)}/load`,
+          }))}
+        />
         <Field label="Weight (kg)" error={error}>
           {(a) => (
             <Input

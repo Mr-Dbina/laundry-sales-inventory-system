@@ -30,6 +30,8 @@ Offline-first laundry shop sales tracker. This file is the brain of the app: pro
 | A7 | Assumption | Weight is entered to 0.01 kg (10 g); totals round to the nearest centavo | 1, 2 | Price differs by a few centavos |
 | A8 | Resolved (2026-12-19) | Real shop prices supplied by owner: price per load × loads + add-ons (MIG-10, MIG-11); example per-kg services deactivated | 2, 4 | — |
 | A9 | Resolved (2026-12-19) | Owner ratio 1:10: 1 unit = 10 loads, so 0.1 unit (100 milli) per load. Drop-off deducts liquid detergent + fabcon × loads; liquid detergent, fabcon and zonrox add-ons deduct × qty; dryer extension deducts nothing. Defaults written by `npm run seed` (scripts/seed-consumables.sql); owner edits in Settings > Soap mapping. An empty mapping still deducts nothing | 1, 4 | — |
+| A9b | Resolved (2026-12-19) | Supersedes A9's ratio: soaps are counted in pcs; 1 pc = 10 L = 15 loads, so 67 milli (1/15 pc) per load or add-on. MIG-14 converts the seeded soap items L → pcs (stock ÷ 10) and the seeded 100-milli mappings to 67. The loads estimate rounds to the nearest load (1 pc → ~15). Settings > Soap mapping is edited as whole "loads per unit" | 1, 4 | — |
+| A24 | Resolved (2026-12-19) | Owner UI simplification: inventory units are only kg, L or pcs (normalized server-side); low-stock threshold is a whole number; restock/adjust have no note field (adjust stores "manual adjustment"); deleting an item or a staff account is a soft delete (item: `is_active = 0` and its soap mappings removed; staff: `deleted_at` set, username renamed `name#id` so it can be reused, owner protected). UI says "Not paid" for utang; API paths keep `utang`. Settings tabs: Services (active only), Soap mapping, Backup; theme is a sidebar light/dark toggle; the sidebar no longer collapses | 1, 2, 3 | — |
 | A10 | Assumption | Staff permission keys: create order, update status, record payment, view inventory, manage inventory, view analytics. Defaults: first four on, last two off | 1, 2, 4 | Access too wide or too narrow; owner can toggle |
 | A11 | Constraint | Sale date = order creation date; cash collected = payment date; they are reported separately | 1, 2, 4 | Mixing them would distort the graph |
 | A12 | Constraint | No cancellation, void, or refund. Owner-only price adjustments and owner-only edits of unpaid orders | 1, 2, 4 | Money corrections need another mechanism |
@@ -447,11 +449,11 @@ Full screen-by-screen detail is in Doc 3. Summary:
 | SCR-3 | Orders | Find, filter, create, act | Staff |
 | SCR-4 | New order | Fast counter entry | Staff with orders.create |
 | SCR-5 | Order detail | Full record, payments, adjustments | Staff |
-| SCR-6 | Inventory | Stock list, restock, add | Staff with inventory.view |
+| SCR-6 | Inventory | Stock list; icon actions restock, adjust, edit, delete | Staff with inventory.view |
 | SCR-7 | Item form | Create/edit item | Owner / inventory.manage |
-| SCR-8 | Reports | Sales and utang analysis, CSV | Owner / analytics |
+| SCR-8 | Reports | Sales and not-paid (utang) analysis, CSV | Owner / analytics |
 | SCR-9 | Staff | Accounts and permissions | Owner |
-| SCR-10 | Settings | Services, soap mapping, shop, backup, theme | Owner |
+| SCR-10 | Settings | Services, soap mapping, backup (theme toggle is in the sidebar) | Owner |
 | SCR-11 | 404 | Safe recovery | Public |
 
 ### 4.5 Visual and Interaction Guidelines

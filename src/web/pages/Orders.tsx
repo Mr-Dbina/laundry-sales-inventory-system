@@ -113,36 +113,26 @@ export function OrdersPage({ user }: { user: User }) {
             />
           )}
         </Field>
-        <Field label="Status">
-          {(a) => (
-            <Select
-              {...a}
-              value={filters.status}
-              onChange={(e) => setParam('status', e.target.value)}
-            >
-              <option value="">All statuses</option>
-              {ORDER_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABEL[s]}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label="Payment">
-          {(a) => (
-            <Select
-              {...a}
-              value={filters.paymentState}
-              onChange={(e) => setParam('payment', e.target.value)}
-            >
-              <option value="">All payments</option>
-              <option value="unpaid">Unpaid</option>
-              <option value="partial">Partial</option>
-              <option value="paid">Paid</option>
-            </Select>
-          )}
-        </Field>
+        <Select
+          label="Status"
+          value={filters.status}
+          onChange={(v) => setParam('status', v)}
+          options={[
+            { value: '', label: 'All statuses' },
+            ...ORDER_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] })),
+          ]}
+        />
+        <Select
+          label="Payment"
+          value={filters.paymentState}
+          onChange={(v) => setParam('payment', v)}
+          options={[
+            { value: '', label: 'All payments' },
+            { value: 'unpaid', label: 'Unpaid' },
+            { value: 'partial', label: 'Partial' },
+            { value: 'paid', label: 'Paid' },
+          ]}
+        />
         <Field label="From" error={rangeError ? 'From date must be on or before To date.' : null}>
           {(a) => (
             <Input

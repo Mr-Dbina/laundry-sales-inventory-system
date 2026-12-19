@@ -83,7 +83,7 @@ test('mobile: touch targets ≥ 44 px, every field labelled, drawer nav works', 
     const problems = await page.evaluate(() => {
       const out: string[] = [];
       const els = document.querySelectorAll<HTMLElement>(
-        'button, input:not([type=radio]):not([type=checkbox]), select, textarea',
+        'button, input:not([type=radio]):not([type=checkbox]), select, textarea, [role=combobox]',
       );
       for (const el of els) {
         const r = el.getBoundingClientRect();

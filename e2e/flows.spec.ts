@@ -1,6 +1,6 @@
 // FLOW-1 to FLOW-7 (Doc 3 Part A §4) against the temp-DB server in e2e/server.ts.
 // Serial: later flows use the item, mapping and order created by earlier ones.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -12,6 +12,13 @@ async function signIn(page: Page, [user, pass]: readonly [string, string]) {
   await page.getByLabel('Username').fill(user);
   await page.getByLabel('Password', { exact: true }).fill(pass);
   await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+/** Custom <Select />: open the combobox, click the option. */
+async function pick(scope: Page | Locator, label: string, option: string | RegExp) {
+  await scope.getByRole('combobox', { name: label, exact: true }).click();
+  const page = 'page' in scope ? scope.page() : scope;
+  await page.getByRole('option', { name: option }).click();
 }
 
 async function login(page: Page, creds: readonly [string, string], path = '/login') {
@@ -55,7 +62,10 @@ test('FLOW-6 restock: add item, invalid quantity, restock, low badge', async ({ 
   await page.getByRole('button', { name: 'Add item' }).first().click();
   let dialog = page.getByRole('dialog');
   await dialog.getByLabel('Item name').fill('Ariel powder');
-  await dialog.getByLabel('Unit (kg, L, pcs)').fill('kg');
+  await pick(dialog, 'Unit', 'kg');
+  await dialog.getByLabel('Low-stock threshold').fill('');
+  await dialog.getByLabel('Low-stock threshold').pressSequentially('2.5x');
+  await expect(dialog.getByLabel('Low-stock threshold')).toHaveValue('25'); // digits only
   await dialog.getByLabel('Low-stock threshold').fill('2');
   await dialog.getByRole('button', { name: 'Save item' }).click();
   await expect(dialog).toBeHidden();
@@ -67,11 +77,25 @@ test('FLOW-6 restock: add item, invalid quantity, restock, low badge', async ({ 
   await dialog.getByLabel('Quantity (kg)').fill('0');
   await dialog.getByRole('button', { name: 'Add stock' }).click();
   await expect(dialog.getByText('Enter a quantity more than zero.')).toBeVisible();
-  await dialog.getByLabel('Quantity (kg)').fill('5');
+  await dialog.getByLabel('Quantity (kg)').fill('');
+  await dialog.getByLabel('Quantity (kg)').pressSequentially('-5a');
+  await expect(dialog.getByLabel('Quantity (kg)')).toHaveValue('5'); // numbers only, positive
+  await expect(dialog.getByLabel('Note')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Add stock' }).click();
   await expect(dialog).toBeHidden();
   await expect(row).toContainText('5');
   await expect(row).toContainText('OK');
+
+  await page.getByRole('button', { name: 'Adjust Ariel powder' }).click();
+  dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Reason')).toHaveCount(0);
+  await dialog.getByLabel('Change (kg)').pressSequentially('-1');
+  await dialog.getByRole('button', { name: 'Save adjustment' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Adjust Ariel powder' }).click();
+  await page.getByRole('dialog').getByLabel('Change (kg)').fill('1');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save adjustment' }).click();
+  await expect(row).toContainText('5 kg');
 });
 
 test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
@@ -86,25 +110,29 @@ test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
   ).toHaveValue('80.00');
   await expect(page.getByLabel('Price for Dryer extension (drop-off)')).toHaveValue('25.00');
 
+  await expect(page.getByText('Wash, dry, fold + soap')).toHaveCount(0); // old examples hidden
+  await expect(page.getByRole('tab')).toHaveText(['Services', 'Soap mapping', 'Backup']);
+
   await page.getByRole('tab', { name: 'Soap mapping' }).click();
-  const target = page.getByLabel('Service or add-on');
-  await target.selectOption({ label: 'Drop-off: standard wash' });
+  await pick(page, 'Service or add-on', 'Drop-off: standard wash');
   await page.getByRole('button', { name: 'Add item' }).click();
+  await page.getByLabel('Loads per unit').fill('');
   await page.getByRole('button', { name: 'Save mapping' }).click();
   await expect(page.getByText('Choose an item.')).toBeVisible();
-  await expect(page.getByText('Quantity must be more than zero.')).toBeVisible();
-  await page.getByLabel('Item', { exact: true }).selectOption({ label: 'Ariel powder' });
-  await page.getByLabel('Per load (kg)').fill('0.5');
+  await expect(page.getByText('Enter a whole number from 1 to 1000.')).toBeVisible();
+  await pick(page, 'Item', 'Ariel powder');
+  await page.getByLabel('Loads per kg').pressSequentially('2.x');
+  await expect(page.getByLabel('Loads per kg')).toHaveValue('2'); // digits only
   await page.getByRole('button', { name: 'Save mapping' }).click();
   await expect(page.getByText('Soap mapping saved.')).toBeVisible();
-  await expect(page.getByText('0.500 unit/load = 2 loads per unit')).toBeVisible();
+  await expect(page.getByText('0.500 kg each')).toBeVisible();
 
-  // Add-on: each Zonrox sold uses 0.1 (1:10).
-  await target.selectOption({ label: 'Zonrox' });
+  // Add-on: each Zonrox sold uses 0.1 kg (10 per kg).
+  await pick(page, 'Service or add-on', 'Zonrox');
   await page.getByRole('button', { name: 'Add item' }).click();
-  await page.getByLabel('Item', { exact: true }).selectOption({ label: 'Ariel powder' });
-  await page.getByLabel('Per add-on (kg)').fill('0.1');
-  await expect(page.getByText('0.100 unit/add-on = 10 add-ons per unit')).toBeVisible();
+  await pick(page, 'Item', 'Ariel powder');
+  await page.getByLabel('Add-ons per kg').fill('10');
+  await expect(page.getByText('0.100 kg each')).toBeVisible();
   await expect(page.getByText('Soap mapping saved.')).toBeHidden(); // first toast gone (4 s)
   await page.getByRole('button', { name: 'Save mapping' }).click();
   await expect(page.getByText('Soap mapping saved.')).toBeVisible();
@@ -122,9 +150,7 @@ test('FLOW-2 create order: validation, live per-load preview, soap deducted', as
 
   await drawer.getByLabel('Customer name').fill('Maria Santos');
   await drawer.getByLabel('Phone (optional)').fill('09171234567');
-  await drawer
-    .getByLabel('Service', { exact: true })
-    .selectOption({ label: 'Drop-off: standard wash · ₱220.00/load' });
+  await pick(drawer, 'Service', 'Drop-off: standard wash · ₱220.00/load');
   await expect(
     drawer.getByText('Soap is deducted automatically for this service.', { exact: false }),
   ).toBeVisible();
@@ -147,18 +173,16 @@ test('FLOW-2 create order: validation, live per-load preview, soap deducted', as
   await expect(page.getByTestId('balance')).toHaveText('₱690.00');
   await expect(page.getByText('2 × ₱15.00')).toBeVisible();
 
-  // 5 kg - 3 loads × 0.5 - 2 Zonrox × 0.1 = 3.3 kg; at 0.5 per load that covers 6 loads.
+  // 5 kg - 3 loads × 0.5 - 2 Zonrox × 0.1 = 3.3 kg; at 0.5 per load that is ~7 (6.6) loads.
   await page.goto('/inventory');
-  await expect(page.getByRole('row', { name: /Ariel powder/ })).toContainText('3.3 kg · ~6 loads');
+  await expect(page.getByRole('row', { name: /Ariel powder/ })).toContainText('3.3 kg · ~7 loads');
 });
 
 test('FLOW-2 self-service order with add-ons', async ({ page }) => {
   await login(page, STAFF, '/orders?new=1');
   const drawer = page.getByRole('dialog', { name: 'New order' });
   await drawer.getByLabel('Customer name').fill('Jun Cruz');
-  await drawer
-    .getByLabel('Service', { exact: true })
-    .selectOption({ label: 'Self-service: wash + dry · ₱160.00/load' });
+  await pick(drawer, 'Service', 'Self-service: wash + dry · ₱160.00/load');
   await drawer.getByLabel('Weight (kg)').fill('7.5');
   await drawer.getByLabel('Liquid detergent · ₱15.00').fill('1');
   await drawer.getByLabel('Fabcon · ₱15.00').fill('1');
@@ -242,7 +266,11 @@ test('FLOW-1 session expiry keeps the drawer input and returns after login', asy
   await page.getByRole('button', { name: 'New order' }).first().click();
   const drawer = page.getByRole('dialog', { name: 'New order' });
   await drawer.getByLabel('Customer name').fill('Kept Name');
-  await drawer.getByLabel('Service', { exact: true }).selectOption({ index: 1 });
+  // Keyboard: open, first option, Enter.
+  await drawer.getByRole('combobox', { name: 'Service', exact: true }).focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(drawer.getByRole('combobox', { name: 'Service', exact: true })).toContainText('₱');
   await drawer.getByLabel('Weight (kg)').fill('3');
   await context.clearCookies();
   await drawer.getByRole('button', { name: 'Save order' }).click();
@@ -263,7 +291,12 @@ test('Dashboard, reports and staff render with data', async ({ page }) => {
   await page.getByText('Show as table').click();
   await expect(page.getByRole('table', { name: 'Sales by period' })).toBeVisible();
 
-  await page.goto('/reports?tab=utang');
+  await expect(page.getByText('Not paid', { exact: true })).toBeVisible();
+
+  await page.goto('/reports');
+  await pick(page, 'Date range', 'This year');
+  await expect(page).toHaveURL(/from=\d{4}-01-01/);
+  await page.getByRole('tab', { name: 'Not paid' }).click();
   await expect(page.getByRole('row', { name: /Maria Santos/ })).toContainText('₱140.00');
 
   await page.goto('/staff');
@@ -273,4 +306,31 @@ test('Dashboard, reports and staff render with data', async ({ page }) => {
   await dialog.getByLabel('Display name').fill('Jose');
   await dialog.getByRole('button', { name: 'Add staff' }).click();
   await expect(page.getByTestId('temp-password')).toHaveText(/^[A-Za-z0-9]{16}$/);
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  await expect(page.getByRole('button', { name: /^Remove Owner/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Remove Jose' }).click();
+  await page
+    .getByRole('dialog', { name: 'Remove Jose?' })
+    .getByRole('button', { name: 'Remove staff' })
+    .click();
+  await expect(page.getByText('Staff removed.')).toBeVisible();
+  await expect(page.getByRole('row', { name: /Jose/ })).toHaveCount(0);
+});
+
+test('Sidebar theme toggle and inventory delete', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('lt-theme', 'dark'));
+  await login(page, OWNER, '/inventory');
+  await expect(page.getByRole('button', { name: /Collapse sidebar/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Dark mode/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: /^Light mode/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+  await expect(page.getByLabel('Show archived')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Delete Ariel powder' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete Ariel powder?' });
+  await dialog.getByRole('button', { name: 'Delete item' }).click();
+  await expect(page.getByText('Item deleted.')).toBeVisible();
+  await expect(page.getByText('No items yet. Add the soaps you use.')).toBeVisible();
 });

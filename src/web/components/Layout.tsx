@@ -1,11 +1,9 @@
-// CMP-3 / Doc 3 Part B §8: 240 px sidebar (collapsible) ≥ 1024, 64 px rail 640–1023 (expands
-// as overlay), drawer < 640. Max 6 items, gated by permission/role.
+// CMP-3 / Doc 3 Part B §8: 240 px sidebar ≥ 1024, 64 px icon rail 640–1023, drawer < 640.
+// Max 6 items, gated by permission/role.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Boxes,
   ChartLine,
-  ChevronsLeft,
-  ChevronsRight,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -17,7 +15,7 @@ import {
   WifiOff,
   type LucideIcon,
 } from 'lucide-react';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import type { PermissionKey } from '../../shared/permissions';
 import { api, OFFLINE_ERROR, qk, type Settings, type User } from '../lib/api';
@@ -51,12 +49,10 @@ function SidebarBody({
   user,
   wide,
   onNavigate,
-  footerExtra,
 }: {
   user: User;
   wide: boolean;
   onNavigate?: () => void;
-  footerExtra?: ReactNode;
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -84,8 +80,11 @@ function SidebarBody({
   };
 
   const items = NAV.filter((n) => (n.owner ? owner : !n.perm || can(user, n.perm)));
-  const ThemeIcon = theme.current === 'dark' ? Sun : Moon;
-  const themeLabel = theme.current === 'dark' ? 'Light mode' : 'Dark mode';
+  // Shows the current mode; one click switches to the other.
+  const dark = theme.current === 'dark';
+  const ThemeIcon = dark ? Moon : Sun;
+  const themeLabel = dark ? 'Dark mode' : 'Light mode';
+  const themeTitle = `${themeLabel}. Switch to ${dark ? 'light' : 'dark'} mode`;
   const row =
     'relative flex min-h-11 items-center gap-3 rounded-[10px] px-3 font-semibold text-muted transition-colors duration-150 hover:bg-surface-2 hover:text-text';
 
@@ -134,19 +133,15 @@ function SidebarBody({
       <button
         type="button"
         onClick={theme.toggle}
-        title={wide ? undefined : themeLabel}
+        title={themeTitle}
+        aria-label={themeTitle}
         className={cx(row, !wide && 'justify-center px-0')}
       >
         <ThemeIcon aria-hidden className="size-5 shrink-0" strokeWidth={1.5} />
         <span className={cx(!wide && 'sr-only')}>{themeLabel}</span>
       </button>
       <div className={cx('border-t border-border pt-2', !wide && 'text-center')}>
-        {wide && (
-          <div className="px-3 pb-1 text-sm">
-            <div className="truncate font-medium">{user.displayName}</div>
-            <div className="text-muted">{owner ? 'Owner' : 'Staff'}</div>
-          </div>
-        )}
+        {wide && <div className="truncate px-3 pb-1 text-sm font-medium">{user.displayName}</div>}
         <button
           type="button"
           onClick={logout}
@@ -156,68 +151,23 @@ function SidebarBody({
           <LogOut aria-hidden className="size-5 shrink-0" strokeWidth={1.5} />
           <span className={cx(!wide && 'sr-only')}>Sign out</span>
         </button>
-        {footerExtra}
       </div>
     </div>
   );
 }
 
-const COLLAPSE_KEY = 'lt-sidebar-collapsed';
-
 export function Layout({ user }: { user: User }) {
   const [title, setTitle] = useState('');
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1');
-  const [railOpen, setRailOpen] = useState(false); // tablet overlay
   const [drawerOpen, setDrawerOpen] = useState(false); // mobile
   const online = useOnline();
+  const desktop = useMedia('(min-width: 1024px)');
 
   useEffect(() => {
-    if (!drawerOpen && !railOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setDrawerOpen(false);
-        setRailOpen(false);
-      }
-    };
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setDrawerOpen(false);
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [drawerOpen, railOpen]);
-
-  const toggleCollapsed = () => {
-    localStorage.setItem(COLLAPSE_KEY, collapsed ? '0' : '1');
-    setCollapsed(!collapsed);
-  };
-
-  const collapseBtn = (
-    <>
-      {/* Desktop: collapse/expand, saved per browser. Tablet: expand rail as overlay. */}
-      <button
-        type="button"
-        onClick={toggleCollapsed}
-        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        className="mt-1 hidden min-h-11 w-full items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-text lg:flex"
-      >
-        {collapsed ? (
-          <ChevronsRight aria-hidden className="size-5" />
-        ) : (
-          <ChevronsLeft aria-hidden className="size-5" />
-        )}
-      </button>
-      <button
-        type="button"
-        onClick={() => setRailOpen((o) => !o)}
-        aria-label={railOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-        aria-expanded={railOpen}
-        className="mt-1 flex min-h-11 w-full items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-text lg:hidden"
-      >
-        {railOpen ? (
-          <ChevronsLeft aria-hidden className="size-5" />
-        ) : (
-          <ChevronsRight aria-hidden className="size-5" />
-        )}
-      </button>
-    </>
-  );
+  }, [drawerOpen]);
 
   return (
     <TitleContext.Provider value={setTitle}>
@@ -228,32 +178,10 @@ export function Layout({ user }: { user: User }) {
         Skip to content
       </a>
 
-      {/* Tablet rail + desktop sidebar */}
-      <aside
-        className={cx(
-          'fixed inset-y-0 left-0 z-30 hidden border-r border-border bg-surface transition-[width] duration-200 sm:block',
-          railOpen ? 'w-60 shadow-2xl' : 'w-16',
-          !collapsed && 'lg:w-60 lg:shadow-none',
-        )}
-      >
-        <WideAware railOpen={railOpen} collapsed={collapsed}>
-          {(wide) => (
-            <SidebarBody
-              user={user}
-              wide={wide}
-              onNavigate={() => setRailOpen(false)}
-              footerExtra={collapseBtn}
-            />
-          )}
-        </WideAware>
+      {/* Tablet icon rail + desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-16 border-r border-border bg-surface sm:block lg:w-60">
+        <SidebarBody user={user} wide={desktop} />
       </aside>
-      {railOpen && (
-        <div
-          aria-hidden
-          onClick={() => setRailOpen(false)}
-          className="fixed inset-0 z-20 hidden bg-overlay sm:block lg:hidden"
-        />
-      )}
 
       {/* Mobile top bar + drawer */}
       <header className="sticky top-0 z-20 flex min-h-14 items-center gap-2 border-b border-border bg-surface px-2 sm:hidden">
@@ -285,7 +213,7 @@ export function Layout({ user }: { user: User }) {
         </div>
       )}
 
-      <div className={cx('min-w-0 sm:pl-16', !collapsed && 'lg:pl-60')}>
+      <div className="min-w-0 sm:pl-16 lg:pl-60">
         {!online && (
           <div
             role="alert"
@@ -305,20 +233,6 @@ export function Layout({ user }: { user: User }) {
       <NewOrderHost user={user} />
     </TitleContext.Provider>
   );
-}
-
-/** Labels show when the sidebar is wide: desktop expanded, or tablet overlay open. */
-function WideAware({
-  railOpen,
-  collapsed,
-  children,
-}: {
-  railOpen: boolean;
-  collapsed: boolean;
-  children: (wide: boolean) => ReactNode;
-}) {
-  const desktop = useMedia('(min-width: 1024px)');
-  return <>{children(railOpen || (desktop && !collapsed))}</>;
 }
 
 function useMedia(query: string) {

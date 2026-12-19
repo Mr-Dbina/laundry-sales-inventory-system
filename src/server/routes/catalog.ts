@@ -12,7 +12,7 @@ import {
   updateAddon,
   updateService,
 } from '../services/catalog.js';
-import { createItem, listItems, moveStock, updateItem } from '../services/inventory.js';
+import { createItem, deleteItem, listItems, moveStock, updateItem } from '../services/inventory.js';
 import type { AppEnv } from '../types.js';
 
 const MAX_MILLI = 1_000_000_000; // 1,000,000 units sanity cap on one entry
@@ -67,7 +67,13 @@ const consumablesSchema = z.object({
 
 const itemFields = {
   name: z.string().trim().min(1, 'Name is required.').max(80),
-  unit: z.string().trim().min(1, 'Unit is required.').max(20),
+  // Owner, 2026-12-19: only kg, L or pcs; any case in, stored as kg / L / pcs.
+  unit: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.enum(['kg', 'l', 'pcs'], { error: 'Unit must be kg, L, or pcs.' }))
+    .transform((u) => (u === 'l' ? 'L' : u)),
   lowStockThresholdMilli: milli.min(0, 'Threshold cannot be negative.'),
 };
 const itemCreate = z.object({
@@ -92,9 +98,15 @@ const restockSchema = z.object({
     .nullish()
     .transform((v) => v || null),
 });
+// The form has no reason field; the DB requires a note on adjustments, so default it.
 const adjustSchema = z.object({
   deltaMilli: milli.refine((v) => v !== 0, 'Change cannot be zero.'),
-  note: z.string().trim().min(1, 'Reason is required.').max(200),
+  note: z
+    .string()
+    .trim()
+    .max(200)
+    .nullish()
+    .transform((v) => v || 'manual adjustment'),
 });
 const listQuery = z.object({
   includeArchived: z
@@ -156,6 +168,11 @@ export function catalogRoutes(orm: Orm) {
     const iid = id(c.req.param('id'));
     const body = await parseBody(c, itemPatch);
     return c.json(ok(updateItem(orm, c.get('user')!.id, iid, body)));
+  });
+
+  app.delete('/inventory-items/:id', requirePermission('inventory.manage'), (c) => {
+    const iid = id(c.req.param('id'));
+    return c.json(ok(deleteItem(orm, c.get('user')!.id, iid)));
   });
 
   app.post('/inventory-items/:id/restock', requirePermission('inventory.manage'), async (c) => {

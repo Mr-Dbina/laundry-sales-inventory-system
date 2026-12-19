@@ -1,5 +1,6 @@
 // SCR-6 Inventory and SCR-7 Item form / FLOW-6.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PackagePlus, Pencil, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { DataTable } from '../components/DataTable';
 import { Dialog } from '../components/Dialog';
@@ -9,20 +10,27 @@ import {
   Alert,
   Button,
   Chip,
+  DECIMAL,
+  DIGITS,
   EmptyState,
   ErrorState,
   Field,
+  IconButton,
   Input,
   PageHeader,
+  Select,
+  SIGNED_DECIMAL,
   SkeletonRows,
   SubmitButton,
-  Toggle,
 } from '../components/ui';
-import { api, errorMessage, qk, qs, type Item, type User } from '../lib/api';
+import { api, errorMessage, qk, type Item, type User } from '../lib/api';
 import { can } from '../lib/auth';
 import { milliInput, parseMilli, qty, stockWithLoads } from '../lib/format';
 
-type Modal = { kind: 'item'; item?: Item } | { kind: 'restock' | 'adjust'; item: Item } | null;
+type Modal =
+  { kind: 'item'; item?: Item } | { kind: 'restock' | 'adjust' | 'delete'; item: Item } | null;
+
+const UNITS = ['kg', 'L', 'pcs'].map((u) => ({ value: u, label: u }));
 
 const useRefreshItems = () => {
   const qc = useQueryClient();
@@ -35,12 +43,11 @@ const useRefreshItems = () => {
 
 export function InventoryPage({ user }: { user: User }) {
   usePageTitle('Inventory');
-  const [archived, setArchived] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
   const manage = can(user, 'inventory.manage');
   const query = useQuery({
-    queryKey: qk.items(archived),
-    queryFn: () => api<Item[]>('GET', `/inventory-items${qs({ includeArchived: archived })}`),
+    queryKey: qk.items,
+    queryFn: () => api<Item[]>('GET', '/inventory-items'),
   });
 
   const addButton = manage && (
@@ -52,9 +59,6 @@ export function InventoryPage({ user }: { user: User }) {
   return (
     <>
       <PageHeader title="Inventory" action={addButton} />
-      <div className="mb-4 max-w-xs">
-        <Toggle label="Show archived" checked={archived} onChange={setArchived} />
-      </div>
       {query.isPending ? (
         <SkeletonRows />
       ) : query.isError ? (
@@ -70,14 +74,7 @@ export function InventoryPage({ user }: { user: User }) {
             {
               header: 'Item',
               primary: true,
-              cell: (i) => (
-                <span className="break-words">
-                  {i.name}
-                  {!i.isActive && (
-                    <span className="ml-2 text-sm font-normal text-muted">(archived)</span>
-                  )}
-                </span>
-              ),
+              cell: (i) => <span className="break-words">{i.name}</span>,
             },
             { header: 'Unit', cell: (i) => i.unit },
             {
@@ -107,30 +104,34 @@ export function InventoryPage({ user }: { user: User }) {
               ? [
                   {
                     header: 'Actions',
+                    align: 'right' as const,
                     cell: (i: Item) => (
-                      <div className="flex flex-wrap justify-end gap-2 sm:justify-start">
-                        <Button
-                          size="sm"
+                      <div className="flex justify-end gap-1">
+                        <IconButton
+                          label={`Restock ${i.name}`}
                           onClick={() => setModal({ kind: 'restock', item: i })}
-                          aria-label={`Restock ${i.name}`}
                         >
-                          Restock
-                        </Button>
-                        <Button
-                          size="sm"
+                          <PackagePlus aria-hidden className="size-4" />
+                        </IconButton>
+                        <IconButton
+                          label={`Adjust ${i.name}`}
                           onClick={() => setModal({ kind: 'adjust', item: i })}
-                          aria-label={`Adjust ${i.name}`}
                         >
-                          Adjust
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
+                          <SlidersHorizontal aria-hidden className="size-4" />
+                        </IconButton>
+                        <IconButton
+                          label={`Edit ${i.name}`}
                           onClick={() => setModal({ kind: 'item', item: i })}
-                          aria-label={`Edit ${i.name}`}
                         >
-                          Edit
-                        </Button>
+                          <Pencil aria-hidden className="size-4" />
+                        </IconButton>
+                        <IconButton
+                          label={`Delete ${i.name}`}
+                          variant="danger"
+                          onClick={() => setModal({ kind: 'delete', item: i })}
+                        >
+                          <Trash2 aria-hidden className="size-4" />
+                        </IconButton>
                       </div>
                     ),
                   },
@@ -143,6 +144,7 @@ export function InventoryPage({ user }: { user: User }) {
       {(modal?.kind === 'restock' || modal?.kind === 'adjust') && (
         <StockForm kind={modal.kind} item={modal.item} onClose={() => setModal(null)} />
       )}
+      {modal?.kind === 'delete' && <DeleteItem item={modal.item} onClose={() => setModal(null)} />}
     </>
   );
 }
@@ -151,7 +153,6 @@ function ItemForm({ item, onClose }: { item?: Item; onClose: () => void }) {
   const [name, setName] = useState(item?.name ?? '');
   const [unit, setUnit] = useState(item?.unit ?? '');
   const [threshold, setThreshold] = useState(item ? milliInput(item.lowStockThresholdMilli) : '0');
-  const [active, setActive] = useState(item?.isActive ?? true);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const refresh = useRefreshItems();
   const toast = useToast();
@@ -160,13 +161,12 @@ function ItemForm({ item, onClose }: { item?: Item; onClose: () => void }) {
       item
         ? api('PATCH', `/inventory-items/${item.id}`, {
             name: name.trim(),
-            unit: unit.trim(),
+            unit,
             lowStockThresholdMilli,
-            isActive: active,
           })
         : api('POST', '/inventory-items', {
             name: name.trim(),
-            unit: unit.trim(),
+            unit,
             lowStockThresholdMilli,
           }),
     onSuccess: () => {
@@ -181,7 +181,7 @@ function ItemForm({ item, onClose }: { item?: Item; onClose: () => void }) {
     const t = parseMilli(threshold);
     const errs = {
       name: name.trim() ? undefined : 'Item name is required.',
-      unit: unit.trim() ? undefined : 'Unit is required.',
+      unit: UNITS.some((u) => u.value === unit) ? undefined : 'Choose kg, L, or pcs.',
       threshold: t === null ? 'Enter 0 or more.' : undefined,
     };
     setErrors(errs);
@@ -216,22 +216,28 @@ function ItemForm({ item, onClose }: { item?: Item; onClose: () => void }) {
             />
           )}
         </Field>
-        <Field label="Unit (kg, L, pcs)" error={errors.unit}>
-          {(a) => (
-            <Input {...a} maxLength={20} value={unit} onChange={(e) => setUnit(e.target.value)} />
-          )}
-        </Field>
-        <Field label="Low-stock threshold" hint="Same unit as above." error={errors.threshold}>
+        <Select
+          label="Unit"
+          options={UNITS}
+          value={unit}
+          onChange={setUnit}
+          placeholder="kg, L, or pcs"
+          error={errors.unit}
+        />
+        <Field
+          label="Low-stock threshold"
+          hint="Whole number, same unit as above."
+          error={errors.threshold}
+        >
           {(a) => (
             <Input
               {...a}
-              inputMode="decimal"
+              inputMode="numeric"
               value={threshold}
-              onChange={(e) => setThreshold(e.target.value)}
+              onChange={(e) => DIGITS.test(e.target.value) && setThreshold(e.target.value)}
             />
           )}
         </Field>
-        {item && <Toggle label="Active" checked={active} onChange={setActive} />}
       </form>
     </Dialog>
   );
@@ -247,19 +253,15 @@ function StockForm({
   onClose: () => void;
 }) {
   const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
-  const [errors, setErrors] = useState<{ amount?: string; note?: string }>({});
+  const [error, setError] = useState<string>();
   const refresh = useRefreshItems();
   const toast = useToast();
   const restock = kind === 'restock';
   const save = useMutation({
     mutationFn: (m: number) =>
       restock
-        ? api('POST', `/inventory-items/${item.id}/restock`, {
-            qtyMilli: m,
-            note: note.trim() || null,
-          })
-        : api('POST', `/inventory-items/${item.id}/adjust`, { deltaMilli: m, note: note.trim() }),
+        ? api('POST', `/inventory-items/${item.id}/restock`, { qtyMilli: m })
+        : api('POST', `/inventory-items/${item.id}/adjust`, { deltaMilli: m }),
     onSuccess: () => {
       refresh();
       toast(restock ? 'Stock added.' : 'Stock adjusted.');
@@ -270,17 +272,14 @@ function StockForm({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const m = parseMilli(amount, !restock);
-    const errs = {
-      amount:
-        m === null || m === 0 || (restock && m < 0)
-          ? restock
-            ? 'Enter a quantity more than zero.'
-            : 'Enter a change that is not zero, like -1 or 2.5.'
-          : undefined,
-      note: !restock && !note.trim() ? 'Reason is required.' : undefined,
-    };
-    setErrors(errs);
-    if (!errs.amount && !errs.note) save.mutate(m!);
+    const err =
+      m === null || m === 0 || (restock && m < 0)
+        ? restock
+          ? 'Enter a quantity more than zero.'
+          : 'Enter a change that is not zero, like -1 or 2.5.'
+        : undefined;
+    setError(err);
+    if (!err) save.mutate(m!);
   };
 
   return (
@@ -309,7 +308,7 @@ function StockForm({
         <Field
           label={restock ? `Quantity (${item.unit})` : `Change (${item.unit})`}
           hint={restock ? undefined : 'Use a minus sign to remove stock, like -1.'}
-          error={errors.amount}
+          error={error}
         >
           {(a) => (
             <Input
@@ -317,16 +316,50 @@ function StockForm({
               autoFocus
               inputMode="decimal"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) =>
+                (restock ? DECIMAL : SIGNED_DECIMAL).test(e.target.value) &&
+                setAmount(e.target.value)
+              }
             />
           )}
         </Field>
-        <Field label={restock ? 'Note' : 'Reason'} optional={restock} error={errors.note}>
-          {(a) => (
-            <Input {...a} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-          )}
-        </Field>
       </form>
+    </Dialog>
+  );
+}
+
+/** Soft delete: past orders and stock movements keep the item; it is hidden everywhere. */
+function DeleteItem({ item, onClose }: { item: Item; onClose: () => void }) {
+  const refresh = useRefreshItems();
+  const toast = useToast();
+  const del = useMutation({
+    mutationFn: () => api('DELETE', `/inventory-items/${item.id}`),
+    onSuccess: () => {
+      refresh();
+      toast('Item deleted.');
+      onClose();
+    },
+  });
+  return (
+    <Dialog
+      title={`Delete ${item.name}?`}
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={del.isPending} onClick={() => del.mutate()}>
+            Delete item
+          </Button>
+        </div>
+      }
+    >
+      {del.isError && <Alert>{errorMessage(del.error)}</Alert>}
+      <p>
+        It disappears from Inventory and Soap mapping and is no longer deducted. Past orders keep
+        their history.
+      </p>
     </Dialog>
   );
 }

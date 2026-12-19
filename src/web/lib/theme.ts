@@ -26,7 +26,7 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-/** Shared theme state: the sidebar toggle and Settings → Appearance stay in step. */
+/** Shared theme state for the sidebar light/dark toggle. */
 export function useTheme() {
   const c = useSyncExternalStore(subscribe, () => choice);
   const current = resolve(c);
