@@ -84,7 +84,7 @@ describe('seed-consumables.sql', () => {
 
 describe('migration 0014 (litres to pcs)', () => {
   it('converts seeded soap stock at 10 L per pc and 1:10 mappings to 67, and reverts', () => {
-    migrateDown(t.db, 1);
+    migrateDown(t.db, 2); // 0015, then 0014
     const units = () =>
       t.db
         .prepare(`SELECT DISTINCT unit, low_stock_threshold_milli AS th FROM inventory_items`)
@@ -92,7 +92,7 @@ describe('migration 0014 (litres to pcs)', () => {
     expect(units()).toEqual([{ unit: 'L', th: 2000 }]);
     t.db.exec(`UPDATE inventory_items SET quantity_milli = 25000`); // 25 L each
     t.db.exec(`UPDATE service_consumables SET qty_milli = 250 WHERE service_id = 13`); // owner edit
-    expect(migrateUp(t.db)).toHaveLength(1);
+    expect(migrateUp(t.db)).toHaveLength(2);
     expect(units()).toEqual([{ unit: 'pcs', th: 2000 }]);
     expect(stock()).toEqual({ 'Liquid detergent': 2500, Fabcon: 2500, Zonrox: 2500 });
     expect(
@@ -105,6 +105,29 @@ describe('migration 0014 (litres to pcs)', () => {
       { s: 14, q: 67 },
       { s: 14, q: 67 },
     ]);
+  });
+});
+
+describe('migration 0015 (shop services on, litre soaps to pcs)', () => {
+  it('re-enables switched-off shop services and converts soaps re-created in litres', () => {
+    migrateDown(t.db, 1);
+    t.db.exec(`UPDATE services SET is_active = 0 WHERE name LIKE 'Drop-off:%'`);
+    t.db.exec(`UPDATE inventory_items SET unit = 'L', quantity_milli = 10000`); // 10 L each
+    expect(migrateUp(t.db)).toEqual(['0015_reactivate_shop_services']);
+    const on = t.db
+      .prepare(`SELECT name FROM services WHERE is_active = 1 ORDER BY sort_order`)
+      .all()
+      .map((r) => (r as { name: string }).name);
+    expect(on).toEqual([
+      'Drop-off: standard wash',
+      'Drop-off: superwash',
+      'Self-service: wash',
+      'Self-service: wash + dry',
+      'Self-service: superwash',
+      'Self-service: superwash + dry',
+      'Self-service: dry',
+    ]);
+    expect(stock()).toEqual({ 'Liquid detergent': 1000, Fabcon: 1000, Zonrox: 1000 });
   });
 });
 

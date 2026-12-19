@@ -32,6 +32,7 @@ Offline-first laundry shop sales tracker. This file is the brain of the app: pro
 | A9 | Resolved (2026-12-19) | Owner ratio 1:10: 1 unit = 10 loads, so 0.1 unit (100 milli) per load. Drop-off deducts liquid detergent + fabcon × loads; liquid detergent, fabcon and zonrox add-ons deduct × qty; dryer extension deducts nothing. Defaults written by `npm run seed` (scripts/seed-consumables.sql); owner edits in Settings > Soap mapping. An empty mapping still deducts nothing | 1, 4 | — |
 | A9b | Resolved (2026-12-19) | Supersedes A9's ratio: soaps are counted in pcs; 1 pc = 10 L = 15 loads, so 67 milli (1/15 pc) per load or add-on. MIG-14 converts the seeded soap items L → pcs (stock ÷ 10) and the seeded 100-milli mappings to 67. The loads estimate rounds to the nearest load (1 pc → ~15). Settings > Soap mapping is edited as whole "loads per unit" | 1, 4 | — |
 | A24 | Resolved (2026-12-19) | Owner UI simplification: inventory units are only kg, L or pcs (normalized server-side); low-stock threshold is a whole number; restock/adjust have no note field (adjust stores "manual adjustment"); deleting an item or a staff account is a soft delete (item: `is_active = 0` and its soap mappings removed; staff: `deleted_at` set, username renamed `name#id` so it can be reused, owner protected). UI says "Not paid" for utang; API paths keep `utang`. Settings tabs: Services (active only), Soap mapping, Backup; theme is a sidebar light/dark toggle; the sidebar no longer collapses | 1, 2, 3 | — |
+| A25 | Resolved (2026-12-19) | Owner UI fixes: the custom Select shows its label above the box like other fields; Orders has no From/To date filter (Reports keeps its range); New order has no Note field (API still accepts `note`); Settings > Services has no Active switch. Both Drop-off services had been switched off with that switch and vanished from New order; MIG-15 turns the 7 shop services back on and re-converts soaps re-created in litres to pcs (10 L = 1 pc) | 1, 2, 4 | — |
 | A10 | Assumption | Staff permission keys: create order, update status, record payment, view inventory, manage inventory, view analytics. Defaults: first four on, last two off | 1, 2, 4 | Access too wide or too narrow; owner can toggle |
 | A11 | Constraint | Sale date = order creation date; cash collected = payment date; they are reported separately | 1, 2, 4 | Mixing them would distort the graph |
 | A12 | Constraint | No cancellation, void, or refund. Owner-only price adjustments and owner-only edits of unpaid orders | 1, 2, 4 | Money corrections need another mechanism |
@@ -1284,7 +1285,7 @@ System
 | Step | User action | System response | Next screen |
 |---|---|---|---|
 | 1 | Opens Settings → Services | Lists 7 services and rates | SCR-10 |
-| 2 | Edits rate or active state | Validates, saves, logs audit | SCR-10 |
+| 2 | Edits rate (no active switch, A25) | Validates, saves, logs audit | SCR-10 |
 | 3 | Opens Soap mapping for a service | Shows rows of item + quantity | SCR-10 |
 | 4 | Adds item and quantity, saves | Replaces mapping in one transaction | SCR-10 |
 | 4a | Quantity 0 or missing item | Inline error | SCR-10 |
@@ -1365,7 +1366,7 @@ System
 - **Exit:** order detail; new order drawer.
 - **Related:** US-5, US-7, API-17.
 
-**Desktop layout:** page header with title and New order → filter bar (search, status, payment, date range) → table → pagination.
+**Desktop layout:** page header with title and New order → filter bar (search, status, payment) → table → pagination.
 **Mobile:** filters collapse into a sheet; rows become cards.
 
 | ID | Element | Type | Behavior | Copy |
@@ -1373,7 +1374,6 @@ System
 | E1 | Search | Input | Name or #id; debounce 300 ms | "Search name or order #" |
 | E2 | Status filter | Select | All + 4 statuses | "All statuses" |
 | E3 | Payment filter | Select | All / Unpaid / Partial / Paid | "All payments" |
-| E4 | Date range | Two date inputs | From / To Manila dates | "From" "To" |
 | E5 | Table | Table | Order #, name, service, kg, total, balance, status, date | — |
 | E6 | Row | Link | Opens SCR-5 | — |
 | E7 | Add payment | Button per row | Opens payment panel | "Pay" |
@@ -1397,7 +1397,6 @@ System
 | E3 | Service | Select | 7 active services with rate | "Service" |
 | E4 | Weight | Number input | kg, 0.01 step, max 200 | "Weight (kg)" |
 | E5 | Price preview | Summary | Charged kg (min 7) × rate; updates live | "7.00 kg × ₱120.00 = ₱840.00" |
-| E6 | Note | Textarea | Optional, max 300 | "Note (optional)" |
 | E7 | Save order | Primary button | Server recomputes; disabled while pending | "Save order" |
 | E8 | Cancel | Ghost button | Closes drawer; confirms if fields filled | "Cancel" |
 | E9 | Soap note | Hint | "Soap is deducted automatically for this service." | — |

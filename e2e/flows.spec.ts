@@ -111,6 +111,7 @@ test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
   await expect(page.getByLabel('Price for Dryer extension (drop-off)')).toHaveValue('25.00');
 
   await expect(page.getByText('Wash, dry, fold + soap')).toHaveCount(0); // old examples hidden
+  await expect(page.getByRole('switch')).toHaveCount(0); // no Active switch on services
   await expect(page.getByRole('tab')).toHaveText(['Services', 'Soap mapping', 'Backup']);
 
   await page.getByRole('tab', { name: 'Soap mapping' }).click();
@@ -141,9 +142,14 @@ test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
 test('FLOW-2 create order: validation, live per-load preview, soap deducted', async ({ page }) => {
   await login(page, OWNER, '/orders');
   await expect(page.getByText('No orders match these filters.')).toBeVisible();
+  await expect(page.getByLabel('From')).toHaveCount(0); // no date range on Orders
   await page.getByRole('button', { name: 'New order' }).first().click();
   const drawer = page.getByRole('dialog', { name: 'New order' });
+  await expect(drawer.getByLabel('Note (optional)')).toHaveCount(0);
   await expect(drawer.getByLabel('Customer name')).toBeFocused();
+  await drawer.getByRole('combobox', { name: 'Service', exact: true }).click();
+  await expect(page.getByRole('option')).toHaveCount(7); // all shop services, none clipped
+  await page.keyboard.press('Escape');
   await drawer.getByRole('button', { name: 'Save order' }).click();
   await expect(drawer.getByText('Customer name is required.')).toBeVisible();
   await expect(drawer.getByLabel('Customer name')).toBeFocused();

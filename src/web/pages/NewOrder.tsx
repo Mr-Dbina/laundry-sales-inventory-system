@@ -12,7 +12,7 @@ import {
 } from '../../shared/pricing';
 import { Dialog } from '../components/Dialog';
 import { useToast } from '../components/Toast';
-import { Alert, Button, Field, Input, Select, SubmitButton, Textarea } from '../components/ui';
+import { Alert, Button, Field, Input, Select, SubmitButton } from '../components/ui';
 import {
   api,
   ApiError,
@@ -33,7 +33,6 @@ type Draft = {
   weight: string;
   loads: string;
   addons: Record<string, string>; // add-on id → qty as typed
-  note: string;
   requestId: string;
 };
 const blank = (): Draft => ({
@@ -43,7 +42,6 @@ const blank = (): Draft => ({
   weight: '',
   loads: '1',
   addons: {},
-  note: '',
   requestId: crypto.randomUUID(),
 });
 let draft: Draft = blank();
@@ -137,7 +135,6 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
         weightG: grams,
         loads,
         addons: chosen.map((a) => ({ addonId: a.id, qty: a.qty })),
-        note: d.note.trim() || null,
         clientRequestId: d.requestId,
       }),
     onSuccess: (order) => done(order.id),
@@ -175,12 +172,7 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
 
   const cancel = () => {
     const filled =
-      d.name ||
-      d.phone ||
-      d.serviceId ||
-      d.weight ||
-      d.note ||
-      Object.values(d.addons).some(Boolean);
+      d.name || d.phone || d.serviceId || d.weight || Object.values(d.addons).some(Boolean);
     if (filled && !window.confirm('Discard this order?')) return;
     clearDraft();
     onClose();
@@ -294,16 +286,6 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
           onChange={setAddon}
           error={errors.addons}
         />
-        <Field label="Note (optional)">
-          {(a) => (
-            <Textarea
-              {...a}
-              maxLength={300}
-              value={d.note}
-              onChange={(e) => set('note')(e.target.value)}
-            />
-          )}
-        </Field>
       </form>
     </Dialog>
   );

@@ -41,11 +41,8 @@ export function OrdersPage({ user }: { user: User }) {
     q: params.get('q') ?? '',
     status: params.get('status') ?? '',
     paymentState: params.get('payment') ?? '',
-    from: params.get('from') ?? '',
-    to: params.get('to') ?? '',
     page: Number(params.get('page')) || 1,
   };
-  const rangeError = filters.from && filters.to && filters.from > filters.to;
 
   const setParam = (key: string, value: string) => {
     const p = new URLSearchParams(params);
@@ -68,9 +65,8 @@ export function OrdersPage({ user }: { user: User }) {
     queryFn: () =>
       api<Page<OrderSummary>>(
         'GET',
-        `/orders${qs({ q: filters.q, status: filters.status, paymentState: filters.paymentState, from: filters.from, to: filters.to, page: filters.page, limit: LIMIT })}`,
+        `/orders${qs({ q: filters.q, status: filters.status, paymentState: filters.paymentState, page: filters.page, limit: LIMIT })}`,
       ),
-    enabled: !rangeError,
     placeholderData: keepPreviousData,
   });
 
@@ -98,7 +94,7 @@ export function OrdersPage({ user }: { user: User }) {
       </Button>
       <div
         className={cx(
-          'mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr]',
+          'mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]',
           !filtersOpen && 'max-sm:hidden',
         )}
       >
@@ -133,29 +129,9 @@ export function OrdersPage({ user }: { user: User }) {
             { value: 'paid', label: 'Paid' },
           ]}
         />
-        <Field label="From" error={rangeError ? 'From date must be on or before To date.' : null}>
-          {(a) => (
-            <Input
-              {...a}
-              type="date"
-              value={filters.from}
-              onChange={(e) => setParam('from', e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="To">
-          {(a) => (
-            <Input
-              {...a}
-              type="date"
-              value={filters.to}
-              onChange={(e) => setParam('to', e.target.value)}
-            />
-          )}
-        </Field>
       </div>
 
-      {query.isPending && !rangeError ? (
+      {query.isPending ? (
         <SkeletonRows rows={8} />
       ) : query.isError ? (
         <ErrorState message={errorMessage(query.error)} onRetry={() => query.refetch()} />

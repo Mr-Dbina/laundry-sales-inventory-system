@@ -264,16 +264,16 @@ describe('up, down, up on an empty file', () => {
   it('reverts every migration and re-applies them', () => {
     const d = mkdtempSync(join(tmpdir(), 'lt-updown-'));
     const fresh = openDb(join(d, 'x.db'));
-    expect(migrateUp(fresh)).toHaveLength(14);
+    expect(migrateUp(fresh)).toHaveLength(15);
     expect(migrateUp(fresh)).toHaveLength(0);
-    expect(migrateDown(fresh, Infinity)).toHaveLength(14);
+    expect(migrateDown(fresh, Infinity)).toHaveLength(15);
     const left = fresh
       .prepare(
         `SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name <> 'schema_migrations'`,
       )
       .all();
     expect(left).toEqual([]);
-    expect(migrateUp(fresh)).toHaveLength(14);
+    expect(migrateUp(fresh)).toHaveLength(15);
     fresh.close();
     rmSync(d, { recursive: true, force: true });
   });

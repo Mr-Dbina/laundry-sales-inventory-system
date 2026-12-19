@@ -156,7 +156,8 @@ export const Textarea = ({ className, ...p }: TextareaHTMLAttributes<HTMLTextAre
 
 export type SelectOption = { value: string; label: string; group?: string };
 
-/** Custom dropdown (select-only combobox, WAI-ARIA APG): inset label, chevron, floating menu.
+/** Custom dropdown (select-only combobox, WAI-ARIA APG): label above the box like other fields,
+ *  value and chevron inside, floating menu.
  *  Arrow keys / Home / End move, Enter or Space picks, Escape closes, typing filters the list.
  *  The menu is fixed-position so dialogs and scroll areas never clip it. */
 export function Select({
@@ -275,6 +276,9 @@ export function Select({
 
   return (
     <div className={cx('flex flex-col gap-1', className)}>
+      <span id={`${id}-label`} className="text-sm font-medium">
+        {label}
+      </span>
       <div
         ref={box}
         id={id}
@@ -289,15 +293,9 @@ export function Select({
         aria-invalid={error ? true : undefined}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={onKey}
-        className="relative min-h-14 w-full min-w-0 cursor-pointer rounded-xl border border-border bg-surface-2 px-3 pt-6 pb-1.5 text-left text-text transition-colors hover:border-muted aria-expanded:border-accent aria-[invalid=true]:border-danger"
+        className="relative flex min-h-11 w-full min-w-0 cursor-pointer items-center rounded-lg border border-border bg-surface-2 px-3 text-left text-text transition-colors hover:border-muted aria-expanded:border-accent aria-[invalid=true]:border-danger sm:min-h-10"
       >
-        <span
-          id={`${id}-label`}
-          className="pointer-events-none absolute top-1.5 left-3 text-xs font-medium text-muted"
-        >
-          {label}
-        </span>
-        <span className={cx('block truncate pr-7', !selected && 'text-muted')}>
+        <span className={cx('min-w-0 flex-1 truncate pr-7', !selected && 'text-muted')}>
           {query ? `Filter: ${query}` : (selected?.label ?? placeholder)}
         </span>
         <ChevronDown

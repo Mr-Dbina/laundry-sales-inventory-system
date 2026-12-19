@@ -17,7 +17,6 @@ import {
   Select,
   SkeletonRows,
   SubmitButton,
-  Toggle,
   cx,
 } from '../components/ui';
 import {
@@ -97,11 +96,10 @@ function ServicesTab() {
           .filter((s) => s.isActive)
           .map((s) => (
             <PriceRow
-              key={`${s.id}-${s.pricePerLoadCentavos}-${s.isActive}`}
+              key={`${s.id}-${s.pricePerLoadCentavos}`}
               name={s.name}
               sub={s.includesSoap ? 'Includes soap' : 'No soap'}
               price={s.pricePerLoadCentavos}
-              isActive={s.isActive}
               label="Price per load"
               path={`/services/${s.id}`}
               field="pricePerLoadCentavos"
@@ -112,11 +110,10 @@ function ServicesTab() {
       <ul className="flex flex-col gap-2" aria-label="Add-ons and prices">
         {addons.data.map((a) => (
           <PriceRow
-            key={`${a.id}-${a.priceCentavos}-${a.isActive}`}
+            key={`${a.id}-${a.priceCentavos}`}
             name={a.name}
             sub="Add-on"
             price={a.priceCentavos}
-            isActive={a.isActive}
             label="Price"
             path={`/addons/${a.id}`}
             field="priceCentavos"
@@ -128,12 +125,12 @@ function ServicesTab() {
   );
 }
 
-/** Price edits need an explicit Save (the confirm step); the active switch saves at once. */
+/** Price edits need an explicit Save (the confirm step). No Active switch (owner, 2026-12-19):
+ *  shop services must not be turned off by accident and vanish from New order. */
 function PriceRow({
   name,
   sub,
   price,
-  isActive,
   label,
   path,
   field,
@@ -142,7 +139,6 @@ function PriceRow({
   name: string;
   sub: string;
   price: number;
-  isActive: boolean;
   label: string;
   path: string;
   field: 'pricePerLoadCentavos' | 'priceCentavos';
@@ -153,7 +149,7 @@ function PriceRow({
   const qc = useQueryClient();
   const toast = useToast();
   const save = useMutation({
-    mutationFn: (patch: Record<string, number | boolean>) => api('PATCH', path, patch),
+    mutationFn: (patch: Record<string, number>) => api('PATCH', path, patch),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey });
       toast('Saved.');
@@ -198,14 +194,6 @@ function PriceRow({
             </SubmitButton>
           </div>
         )}
-        <div className="sm:w-28">
-          <Toggle
-            label="Active"
-            checked={isActive}
-            disabled={save.isPending}
-            onChange={(v) => save.mutate({ isActive: v })}
-          />
-        </div>
       </form>
     </li>
   );
