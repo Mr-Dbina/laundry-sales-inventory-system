@@ -72,3 +72,9 @@ dialog {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Edge adds its own password eye next to ours (PasswordInput); keep one. */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
