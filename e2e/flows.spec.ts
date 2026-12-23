@@ -350,9 +350,10 @@ test('Dashboard and reports render with data', async ({ page }) => {
   const category = page
     .locator('section')
     .filter({ has: page.getByRole('heading', { name: 'Sales by Category' }) });
-  await expect(category.getByRole('listitem')).toHaveText([/1 order50%/, /1 order50%/]);
+  await expect(category.getByRole('listitem')).toHaveText([/50%/, /50%/, /% of orders/]);
   await pick(page, 'Category date range', 'Today');
-  await expect(category.getByRole('listitem')).toHaveCount(2);
+  await expect(category.getByRole('listitem')).toHaveCount(3);
+  await expect(category.getByText('₱855.00')).toBeAttached();
   await expect(page.locator('.kpi').filter({ hasText: 'Customers today' })).toContainText('2');
 
   // Order 1 is partly paid, so it is listed as unpaid with its balance.
@@ -360,11 +361,11 @@ test('Dashboard and reports render with data', async ({ page }) => {
     page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) });
   const pay = card('Customer Payments');
   await expect(pay.getByRole('tab', { name: 'Unpaid' })).toHaveAttribute('aria-selected', 'true');
-  await expect(pay.getByRole('link', { name: /#00001/ })).toContainText('₱140.00 · Partial');
+  await expect(pay.getByRole('link', { name: /#00001/ })).toContainText('₱140.00 • Partial');
   await pay.getByRole('tab', { name: 'Paid', exact: true }).click();
   await expect(pay.getByText('No paid orders.')).toBeVisible();
   await pay.getByRole('tab', { name: 'Unpaid' }).click();
-  await pay.getByRole('link', { name: 'View all unpaid (2)' }).click();
+  await pay.getByRole('link', { name: 'View all unpaid customers (2)' }).click();
   await expect(page.getByRole('row', { name: /Maria Santos/ })).toContainText('₱140.00');
 
   // Order 1 was claimed, order 2 was not.

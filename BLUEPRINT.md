@@ -1341,12 +1341,12 @@ System
 | E1 | Sales today | KPI card | ₱ total, delta vs yesterday | "Sales today" |
 | E2 | Orders today | KPI card | Count | "Orders today" |
 | E3 | Customers today | KPI card | Distinct customer names on today's orders (case and outer spaces ignored) | "Customers today" |
-| E4 | Sales by Category | Donut + legend | Share of orders per service: top 4 plus Others; Today / This week / This month (default) / This year; API-26 | "Sales by Category" |
+| E4 | Sales by Category | Donut + legend | Share of orders per service: top 4 plus Others; total sales in the center; Today / This week / This month (default) / This year; API-26 | "Sales by Category" |
 | E5 | Period tabs | Tabs | Week / Month / Year; default Week | "Week" "Month" "Year" |
 | E6 | Sales chart | Line chart | Points with tooltip (sales + orders); delta label | "Sales trend" |
-| E7 | Customer Payments | Card with switch | Unpaid (default, partly paid included) and Paid; 5 newest with balance; "View all" opens Reports → Not paid or Orders | "Customer Payments" |
+| E7 | Customer Payments | Card with switch | Unpaid (default, partly paid included) and Paid; 3 newest with balance; "View all" opens Reports → Not paid or Orders | "Customer Payments" |
 | E8 | Low stock | Card | Item count; owner only; links to Inventory | "Low stock" |
-| E9 | Recent orders | Card with switch | Unclaimed (default) and Claimed; 5 newest; "View all" opens Orders filtered by status | "Recent orders" |
+| E9 | Recent orders | Card with switch | Unclaimed (default) and Claimed; 3 newest; "View all" opens Orders filtered by status | "Recent orders" |
 | E10 | New order | Primary button | Opens SCR-4; only in the empty state (owner, 2026-12-23) | "New order" |
 
 **Data:** API-24, API-25, API-17 (limit 5). **States:** loading skeletons; empty ("No sales yet. Create the first order."); error with retry.
@@ -1582,7 +1582,7 @@ Brand tokens (`--gold`, `--ink`, `--navy`, `--blue`) are shared.
 - Never color alone: status chips include text; low stock includes "Low".
 - Gold is reserved for primary actions, active nav (3 px gold bar), links and the order progress bar; primary buttons use `--ink` text on gold.
 - Status chips: received muted, claimed gold.
-- Sales trend: gold line with gold-to-blue area fade; dashed grid in `--border`; tooltip uses `--surface-2`.
+- Sales trend: orange line (`--c1`) with an orange area fade; solid grid in `--border`; tooltip uses `--surface-2`.
 - Brand badge: "A&A" in gold on a navy rounded square with a blue wave (`Logo` in `ui.tsx`).
 
 ---
@@ -1599,7 +1599,7 @@ Brand tokens (`--gold`, `--ink`, `--navy`, `--blue`) are shared.
 | Money | 28 / 22 px | 700 | 1.2 | KPI values, totals |
 | Mono | 13 / 13 px | 400 | 1.5 | Order numbers, IDs |
 
-- **Font stack:** `Manrope, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Manrope is not downloaded: a Google Fonts link would break CSP `default-src 'self'` and offline use, so it applies only where installed locally; otherwise the system UI font.
+- **Font stack:** `"Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Inter is bundled with the app (`@fontsource-variable/inter`), so it works offline and under CSP `default-src 'self'`.
 - **Numerals:** `font-variant-numeric: tabular-nums` on all money and weight.
 - **Max line length:** 65–75 characters for reading text.
 

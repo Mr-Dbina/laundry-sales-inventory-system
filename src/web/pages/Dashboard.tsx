@@ -1,7 +1,7 @@
 // SCR-2.
 import { useQuery } from '@tanstack/react-query';
 import {
-  ChartColumn,
+  ChartNoAxesColumn,
   ChevronRight,
   Clock,
   Package,
@@ -63,8 +63,8 @@ function Tabs<T extends string>({
           aria-selected={value === t}
           onClick={() => onChange(t)}
           className={cx(
-            'min-h-11 rounded-full px-3 text-sm sm:min-h-8',
-            value === t ? 'bg-text font-semibold text-surface' : 'text-muted hover:text-text',
+            'min-h-11 rounded-full px-3 text-xs font-medium sm:min-h-7 lg:px-2 xl:px-3',
+            value === t ? 'bg-text text-surface' : 'text-muted hover:text-text',
           )}
         >
           {text}
@@ -83,11 +83,11 @@ const IconBadge = ({ icon: Icon }: { icon: LucideIcon }) => (
     aria-hidden
     className="grid size-11 shrink-0 place-items-center rounded-full bg-gold/20 text-text"
   >
-    <Icon className="size-5" />
+    <Icon className={cx('size-5', Icon === Users && 'fill-current')} strokeWidth={2.25} />
   </span>
 );
 
-const BIG = 'num text-[22px] leading-tight font-bold break-words sm:text-[28px]';
+const BIG = 'num text-[22px] leading-tight font-bold break-words sm:text-2xl';
 
 function Kpi({
   icon,
@@ -101,7 +101,7 @@ function Kpi({
   extra?: ReactNode;
 }) {
   return (
-    <div className="kpi flex min-w-0 gap-3 rounded-[14px] border border-border bg-surface p-4 sm:p-5">
+    <div className="kpi flex min-w-0 gap-3 rounded-2xl border border-border bg-surface p-4">
       <IconBadge icon={icon} />
       <div className="min-w-0">
         <div className="text-sm text-muted">{label}</div>
@@ -137,9 +137,11 @@ export function DashboardPage({ user }: { user: User }) {
   );
 
   const header = (
-    <div className="mb-6">
-      <h1 className="text-[26px] leading-tight font-semibold sm:text-[32px]">Sales Dashboard</h1>
-      <p className="mt-1 text-muted">Track your business performance and growth in real time.</p>
+    <div className="mb-4">
+      <h1 className="text-[26px] leading-tight font-bold tracking-tight sm:text-[30px]">
+        Sales Dashboard
+      </h1>
+      <p className="text-sm text-muted">Track your business performance and growth in real time.</p>
     </div>
   );
 
@@ -155,7 +157,7 @@ export function DashboardPage({ user }: { user: User }) {
       <>
         {header}
         <div role="status" aria-label="Loading" className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3">
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-24" />
             ))}
@@ -175,21 +177,21 @@ export function DashboardPage({ user }: { user: User }) {
     <>
       {header}
       {noData ? (
-        <Card>
+        <Card className="sm:p-4!">
           <EmptyState message="No sales yet. Create the first order." action={newButton} />
         </Card>
       ) : (
-        <div className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-3">
+        <div className="flex flex-col gap-3">
+          <div className="grid gap-3 sm:grid-cols-3">
             <Kpi
-              icon={ChartColumn}
+              icon={ChartNoAxesColumn}
               label="Sales today"
               value={peso(s.salesTodayCentavos)}
               extra={
                 yesterday.data && (
-                  <div className="mt-1 text-sm">
+                  <div className="mt-1 text-[13px] text-muted">
                     {delta === null ? (
-                      <span className="text-muted">No sales yesterday</span>
+                      <span>No sales yesterday</span>
                     ) : (
                       <span>
                         {delta > 0 ? '+' : ''}
@@ -204,8 +206,8 @@ export function DashboardPage({ user }: { user: User }) {
             <Kpi icon={Users} label="Customers today" value={String(s.customersToday)} />
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
-            <Card>
+          <div className="grid gap-3 lg:grid-cols-[1.9fr_1fr]">
+            <Card className="sm:p-4!">
               <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 gap-3">
                   <IconBadge icon={TrendingUp} />
@@ -220,7 +222,7 @@ export function DashboardPage({ user }: { user: User }) {
                 </div>
               </div>
               {series.isPending ? (
-                <Skeleton className="h-72" />
+                <Skeleton className="h-52" />
               ) : series.isError ? (
                 <ErrorState message={errorMessage(series.error)} onRetry={() => series.refetch()} />
               ) : (
@@ -230,7 +232,12 @@ export function DashboardPage({ user }: { user: User }) {
             <ServiceDonut />
           </div>
 
-          <div className={cx('grid gap-4 lg:grid-cols-2', isOwner(user) && 'xl:grid-cols-3')}>
+          <div
+            className={cx(
+              'grid gap-3 sm:grid-cols-2',
+              isOwner(user) && 'min-[68.75rem]:grid-cols-3',
+            )}
+          >
             <OrdersCard
               title="Customer Payments"
               icon={Wallet}
@@ -241,6 +248,7 @@ export function DashboardPage({ user }: { user: User }) {
                   tab: 'Paid',
                   heading: 'Paid Customers',
                   sub: 'Fully paid services',
+                  all: 'paid customers',
                   to: '/orders?payment=paid',
                   ...s.paid,
                 },
@@ -248,6 +256,7 @@ export function DashboardPage({ user }: { user: User }) {
                   tab: 'Unpaid',
                   heading: 'Unpaid Customers',
                   sub: 'Pending balances for services',
+                  all: 'unpaid customers',
                   // Not /orders?payment=unpaid: that filter leaves out partly paid orders.
                   to: '/reports?tab=utang',
                   ...s.unpaid,
@@ -255,15 +264,15 @@ export function DashboardPage({ user }: { user: User }) {
               }}
               detail={(o) => (
                 <span className="text-muted">
-                  <b className="num text-text">
+                  <span className="num font-medium text-text">
                     {peso(o.balanceCentavos > 0 ? o.balanceCentavos : o.totalCentavos)}
-                  </b>{' '}
-                  · {o.paymentState[0]!.toUpperCase() + o.paymentState.slice(1)}
+                  </span>{' '}
+                  • {o.paymentState[0]!.toUpperCase() + o.paymentState.slice(1)}
                 </span>
               )}
             />
             {isOwner(user) && (
-              <Card title={<CardTitle icon={Package}>Low stock</CardTitle>}>
+              <Card className="sm:p-4!" title={<CardTitle icon={Package}>Low stock</CardTitle>}>
                 <LowStock count={s.lowStockCount} />
               </Card>
             )}
@@ -277,22 +286,30 @@ export function DashboardPage({ user }: { user: User }) {
                   tab: 'Claimed',
                   heading: 'Claimed Services',
                   sub: 'Orders already picked up',
+                  all: 'claimed',
                   to: '/orders?status=claimed',
                   ...s.claimed,
                 },
                 unclaimed: {
                   tab: 'Unclaimed',
                   heading: 'Unclaimed Services',
-                  sub: 'Orders waiting for pickup',
+                  sub: 'Orders ready for pickup',
+                  all: 'unclaimed',
                   to: '/orders?status=received',
                   ...s.unclaimed,
                 },
               }}
               detail={(o) =>
                 o.status === 'claimed' ? (
-                  <Chip tone="success">Claimed</Chip>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium">
+                    <span aria-hidden className="size-2 rounded-full bg-success" />
+                    Claimed
+                  </span>
                 ) : (
-                  <Chip tone="warning">Unclaimed</Chip>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-gold/25 px-2 py-0.5 text-xs font-medium">
+                    <span aria-hidden className="size-2 rounded-full bg-gold" />
+                    Unclaimed
+                  </span>
                 )
               }
             />
@@ -304,8 +321,8 @@ export function DashboardPage({ user }: { user: User }) {
 }
 
 const CardTitle = ({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) => (
-  <span className="flex items-center gap-2">
-    <Icon aria-hidden className="size-5" /> {children}
+  <span className="flex items-center gap-1.5 text-base lg:text-sm xl:text-base">
+    <Icon aria-hidden className="size-5 shrink-0" /> {children}
   </span>
 );
 
@@ -313,6 +330,7 @@ type View = {
   tab: string;
   heading: string;
   sub: string;
+  all: string;
   to: string;
   count: number;
   orders: OrderSummary[];
@@ -339,6 +357,7 @@ function OrdersCard<T extends string>({
   const name = view.tab.toLowerCase();
   return (
     <Card
+      className="sm:p-4!"
       title={<CardTitle icon={icon}>{title}</CardTitle>}
       action={
         <Tabs
@@ -349,33 +368,36 @@ function OrdersCard<T extends string>({
         />
       }
     >
-      <h3 className="font-semibold">{view.heading}</h3>
-      <p className="text-sm text-muted">{view.sub}</p>
+      <h3 className="text-sm font-semibold">{view.heading}</h3>
+      <p className="text-[13px] text-muted">{view.sub}</p>
       {view.orders.length === 0 ? (
         <p className="mt-3 text-muted">No {name} orders.</p>
       ) : (
         <>
           <ul className="mt-2">
-            {view.orders.map((o) => (
+            {view.orders.slice(0, 3).map((o) => (
               <li key={o.id}>
                 <Link
                   to={`/orders/${o.id}`}
-                  className="flex min-h-11 items-center justify-between gap-2 rounded-lg py-1 hover:bg-surface-2 sm:min-h-9"
+                  className="flex min-h-11 items-center justify-between gap-2 rounded-lg text-sm hover:bg-surface-2 sm:min-h-7"
                 >
                   <span className="min-w-0 truncate">
-                    <span className="font-mono text-sm text-muted">{orderNo(o.id)}</span>{' '}
-                    {o.customerName}
+                    <span
+                      aria-hidden
+                      className="mr-2 inline-block size-1.5 rounded-full bg-text align-middle"
+                    />
+                    <span className="num text-muted">{orderNo(o.id)}</span> {o.customerName}
                   </span>
-                  <span className="shrink-0 text-sm">{detail(o)}</span>
+                  <span className="shrink-0">{detail(o)}</span>
                 </Link>
               </li>
             ))}
           </ul>
           <Link
             to={view.to}
-            className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold hover:underline"
+            className="mt-1 inline-flex min-h-11 items-center text-[13px] font-medium hover:underline sm:min-h-8"
           >
-            View all {name} ({view.count})
+            View all {view.all} ({view.count})
           </Link>
         </>
       )}
@@ -416,7 +438,7 @@ function LowStock({ count }: { count: number }) {
       )}
       <Link
         to="/inventory"
-        className="mt-1 inline-flex min-h-11 items-center gap-1 font-semibold text-accent-text hover:underline"
+        className="mt-1 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-orange hover:underline"
       >
         Restock inventory
         <ChevronRight aria-hidden className="size-4" />

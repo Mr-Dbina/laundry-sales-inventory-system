@@ -135,31 +135,26 @@ function SidebarBody({
           onClick={theme.toggle}
           title={themeTitle}
           aria-label={themeTitle}
-          className={
-            wide
-              ? 'relative mx-3 my-1 h-11 w-36 rounded-full border border-border bg-bg text-muted'
-              : cx(row, 'justify-center px-0')
-          }
+          className={cx(row, wide ? 'bg-surface-2 text-text' : 'justify-center px-0')}
         >
-          <span
-            className={cx(
-              wide &&
-                'absolute inset-y-0 left-0 grid w-11 place-items-center rounded-full border border-border bg-surface-2 shadow-md transition-transform duration-200',
-              wide && dark && 'translate-x-[98px]',
-            )}
-          >
-            <ThemeIcon aria-hidden className="size-5" strokeWidth={1.5} />
-          </span>
-          <span
-            className={cx(
-              wide
-                ? 'absolute inset-y-0 flex items-center text-xs leading-tight font-bold uppercase'
-                : 'sr-only',
-              wide && (dark ? 'left-4' : 'right-4'),
-            )}
-          >
-            {themeLabel}
-          </span>
+          <ThemeIcon aria-hidden className="size-5 shrink-0" strokeWidth={1.5} />
+          <span className={cx(!wide && 'sr-only')}>{themeLabel}</span>
+          {wide && (
+            <span
+              aria-hidden
+              className={cx(
+                'ml-auto h-6 w-11 rounded-full p-0.5 transition-colors duration-200',
+                dark ? 'bg-muted/50' : 'bg-gold/60',
+              )}
+            >
+              <span
+                className={cx(
+                  'block size-5 rounded-full bg-white shadow-md transition-transform duration-200',
+                  !dark && 'translate-x-5',
+                )}
+              />
+            </span>
+          )}
         </button>
         <button
           type="button"

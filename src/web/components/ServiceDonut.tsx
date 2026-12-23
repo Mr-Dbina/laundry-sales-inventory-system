@@ -4,11 +4,17 @@ import { ChartPie } from 'lucide-react';
 import { useState } from 'react';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { api, errorMessage, qk, qs, type SalesRow } from '../lib/api';
-import { presets } from '../lib/format';
+import { peso, presets } from '../lib/format';
 import { Card, ErrorState, Select, Skeleton } from './ui';
 
 const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)'];
-const OTHERS = 'var(--text-muted)';
+const OTHERS = 'var(--c5)';
+
+/** ₱84.3K from ₱10,000 up, so it fits inside the ring. */
+const short = (centavos: number) =>
+  centavos < 1_000_000
+    ? peso(centavos)
+    : `₱${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(centavos / 100)}`;
 
 /** The 4 services with the most orders; the rest become "Others". */
 function slices(rows: SalesRow[]) {
@@ -30,18 +36,20 @@ export function ServiceDonut() {
   });
   const data = slices(query.data?.rows ?? []);
   const total = data.reduce((n, s) => n + s.orders, 0);
+  const sales = (query.data?.rows ?? []).reduce((n, r) => n + r.salesCentavos, 0);
 
   return (
     <Card
+      className="sm:p-4!"
       title={
-        <span className="flex items-center gap-2">
-          <ChartPie aria-hidden className="size-5" /> Sales by Category
+        <span className="flex items-center gap-1.5 text-base lg:text-sm xl:text-base">
+          <ChartPie aria-hidden className="size-5 shrink-0" strokeWidth={2.25} /> Sales by Category
         </span>
       }
       action={
         <Select
           label="Category date range"
-          className="w-36 text-sm [&>span:first-child]:sr-only"
+          className="w-32 text-xs [&_[role=combobox]]:rounded-full sm:[&_[role=combobox]]:min-h-8 [&>span:first-child]:sr-only"
           options={ranges.map(([label]) => ({ value: label, label }))}
           value={range}
           onChange={setRange}
@@ -49,26 +57,26 @@ export function ServiceDonut() {
       }
     >
       {query.isPending ? (
-        <Skeleton className="h-56" />
+        <Skeleton className="h-52" />
       ) : query.isError ? (
         <ErrorState message={errorMessage(query.error)} onRetry={() => query.refetch()} />
       ) : total === 0 ? (
-        <p className="flex h-56 items-center justify-center text-muted">No sales in this period</p>
+        <p className="flex h-52 items-center justify-center text-muted">No sales in this period</p>
       ) : (
-        <div className="flex flex-col items-center gap-5">
-          <div className="relative size-44" aria-hidden>
+        <div className="flex flex-wrap items-center justify-center gap-3 lg:min-h-52">
+          <div className="relative size-32 xl:size-36 shrink-0" aria-hidden>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={data}
                   dataKey="orders"
                   nameKey="name"
-                  innerRadius="66%"
+                  innerRadius="65%"
                   outerRadius="100%"
                   startAngle={90}
                   endAngle={-270}
                   stroke="var(--surface)"
-                  strokeWidth={2}
+                  strokeWidth={data.length > 1 ? 1 : 0}
                   isAnimationActive={false}
                 >
                   {data.map((s) => (
@@ -78,25 +86,29 @@ export function ServiceDonut() {
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <b className="num text-[22px] leading-tight">{total}</b>
-              <span className="text-sm text-muted">{total === 1 ? 'order' : 'orders'}</span>
+              <b className="num text-[13px] leading-tight xl:text-[15px]">{short(sales)}</b>
+              <span className="text-xs text-muted">Total Sales</span>
             </div>
           </div>
-          <ul aria-label="Orders by service" className="flex w-full flex-col gap-2 text-sm">
+          <ul
+            aria-label="Orders by service"
+            className="flex min-w-32 flex-1 flex-col gap-2 text-xs leading-snug xl:text-[13px]"
+          >
             {data.map((s) => (
               <li key={s.name} className="flex items-center gap-2">
                 <span
                   aria-hidden
-                  className="size-3 shrink-0 rounded-full"
+                  className="size-2.5 shrink-0 rounded-full"
                   style={{ background: s.color }}
                 />
                 <span className="min-w-0 flex-1 break-words">{s.name}</span>
-                <span className="num text-muted">
-                  {s.orders} {s.orders === 1 ? 'order' : 'orders'}
+                <span className="num font-medium">
+                  <span className="sr-only">{s.orders} orders, </span>
+                  {Math.round((s.orders * 100) / total)}%
                 </span>
-                <b className="num w-10 text-right">{Math.round((s.orders * 100) / total)}%</b>
               </li>
             ))}
+            <li className="text-xs text-muted">% of orders</li>
           </ul>
         </div>
       )}

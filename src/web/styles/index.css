@@ -24,17 +24,17 @@
   --color-ink: var(--ink);
   --color-navy: var(--navy);
   --color-blue: var(--blue);
+  --color-orange: var(--orange-text);
 }
 
-/* Manrope is used when installed locally; no web font is fetched (CSP default-src 'self',
-   offline-first), so most devices fall back to the system UI font. */
+/* Inter is bundled with the app (main.tsx), so it works offline and under CSP 'self'. */
 body {
   font-size: 15px;
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
   font-family:
-    Manrope,
+    'Inter Variable',
     system-ui,
     -apple-system,
     'Segoe UI',

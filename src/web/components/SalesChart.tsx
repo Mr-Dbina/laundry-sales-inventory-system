@@ -41,8 +41,12 @@ export function DeltaLabel({ delta, period }: { delta: number | null; period: Se
       ? `No sales in the ${PREVIOUS[period]}`
       : `${delta > 0 ? '+' : ''}${delta.toFixed(1)}% vs ${PREVIOUS[period]}`;
   return (
-    <p className="flex items-center gap-1.5 text-sm">
-      <Icon aria-hidden className={`size-4 ${color}`} />
+    <p className="flex items-center gap-1.5 text-[13px]">
+      {delta === null ? (
+        <span aria-hidden className="h-0.5 w-4 rounded-full bg-[var(--c1)]" />
+      ) : (
+        <Icon aria-hidden className={`size-4 ${color}`} />
+      )}
       <span>{text}</span>
     </p>
   );
@@ -51,44 +55,45 @@ export function DeltaLabel({ delta, period }: { delta: number | null; period: Se
 export function SalesChart({ series }: { series: Series }) {
   const empty = series.totalSalesCentavos === 0;
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-1">
       <p className="sr-only">
         Sales total {peso(series.totalSalesCentavos)} from {series.totalOrders} orders.
       </p>
       {empty ? (
-        <p className="flex h-56 items-center justify-center text-muted">No sales in this period</p>
+        <p className="flex h-44 items-center justify-center text-muted">No sales in this period</p>
       ) : (
-        <div className="h-56 w-full" aria-hidden>
+        <div className="h-44 w-full" aria-hidden>
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={series.buckets} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <defs>
-                {/* A&A trend fill: gold fading to blue. */}
                 <linearGradient id="sales-fill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" style={{ stopColor: 'var(--gold)', stopOpacity: 0.3 }} />
-                  <stop offset="1" style={{ stopColor: 'var(--blue)', stopOpacity: 0 }} />
+                  <stop offset="0" style={{ stopColor: 'var(--c1)', stopOpacity: 0.28 }} />
+                  <stop offset="1" style={{ stopColor: 'var(--c1)', stopOpacity: 0 }} />
                 </linearGradient>
               </defs>
-              <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" vertical={false} />
+              <CartesianGrid stroke="var(--border)" vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fill: 'var(--text-muted)', fontSize: 13 }}
+                tick={{ fill: 'var(--text-muted)', fontSize: 12 }}
                 stroke="var(--border)"
+                tickLine={false}
                 interval="preserveStartEnd"
               />
               <YAxis
                 width={48}
-                tick={{ fill: 'var(--text-muted)', fontSize: 13 }}
+                tick={{ fill: 'var(--text-muted)', fontSize: 12 }}
                 stroke="var(--border)"
+                tickLine={false}
                 tickFormatter={(c: number) => `₱${compact.format(Math.round(c / 100))}`}
               />
               <Tooltip content={ChartTooltip} cursor={{ stroke: 'var(--border)' }} />
               <Area
                 type="monotone"
                 dataKey="salesCentavos"
-                stroke="var(--gold)"
-                strokeWidth={2.6}
+                stroke="var(--c1)"
+                strokeWidth={2}
                 fill="url(#sales-fill)"
-                dot={{ r: 4, fill: 'var(--gold)', stroke: 'var(--surface)', strokeWidth: 2 }}
+                dot={{ r: 4, fill: 'var(--c1)', strokeWidth: 0 }}
                 activeDot={{ r: 5 }}
                 isAnimationActive={false}
               />
@@ -97,7 +102,7 @@ export function SalesChart({ series }: { series: Series }) {
         </div>
       )}
       <details className="group text-sm">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-accent-text">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-orange sm:min-h-8">
           Show as table
           <ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" />
         </summary>

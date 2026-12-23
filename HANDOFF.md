@@ -85,7 +85,8 @@ Responses look like `{ success, data, error }`. The web client treats a 401 as "
 
 - Sign-in animation: the logo flies to the sidebar and the dashboard cards rise. Code: `src/web/lib/enter.ts` and `.entering` in `src/web/styles/index.css`. It plays only when landing on the home page, because clicks are lost while it runs. Keep that rule.
 - Dashboard redesign: Customers today, Sales by Category (orders per service), and Paid/Unpaid and Claimed/Unclaimed switches. Cash collected and total not paid are only in Reports.
-- Staff page and `/users` API removed. Settings prices accept only numbers. The sidebar has a light/dark switch.
+- Staff page and `/users` API removed. Settings prices accept only numbers. The sidebar has a light/dark switch (knob right and gold = light).
+- The shop laptop window is about 1268 px wide, so check the dashboard at that width, not only at 1440. The Inter font is bundled.
 - Orders have two statuses (migration 0018). The History panel is gone from order detail. `C:\LaundryTrack` does not have this until `deploy.ps1` runs.
 - New order button removed from the Dashboard at the user's request. It stays on Orders and in the empty state.
 - Settings → Account: the owner changes their own password.

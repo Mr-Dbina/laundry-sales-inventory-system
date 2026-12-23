@@ -23,11 +23,13 @@
   --er: #ef5b5b;
   --bl: #5bb0e0;
   --overlay: rgb(0 0 0 / 0.55);
-  /* Donut slices, in order; checked for color-blind separation on --sf. */
-  --c1: #d98a00;
-  --c2: #2584bd;
-  --c3: #2a9d5c;
-  --c4: #9a6fd0;
+  /* Dashboard charts, from the owner's mock. --c1 is also the sales line. */
+  --c1: #ff9500;
+  --c2: #ffd60a;
+  --c3: #eef1f7;
+  --c4: #b0713a;
+  --c5: #5d6985;
+  --orange-text: #ffa733;
 }
 
 [data-theme='light'] {
@@ -44,8 +46,11 @@
   --er: #c62d2d;
   --bl: #1b6fa3;
   --overlay: rgb(20 30 60 / 0.3);
-  --c3: #12803f;
-  --c4: #8a5cc2;
+  --c2: #ffcc00;
+  --c3: #14161f;
+  --c4: #8f5a22;
+  --c5: #d3d5dc;
+  --orange-text: #b85000; /* 5:1 on white */
 }
 
 :root {
