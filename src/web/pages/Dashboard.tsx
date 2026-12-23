@@ -11,7 +11,6 @@ import {
   EmptyState,
   ErrorState,
   Skeleton,
-  STATUS_LABEL,
   StatusChip,
   cx,
 } from '../components/ui';
@@ -34,6 +33,38 @@ const PERIODS = [
   ['month', 'Month'],
   ['year', 'Year'],
 ] as const;
+
+function Tabs<T extends string>({
+  label,
+  tabs,
+  value,
+  onChange,
+}: {
+  label: string;
+  tabs: readonly (readonly [T, string])[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div role="tablist" aria-label={label} className="flex rounded-lg border border-border p-0.5">
+      {tabs.map(([t, text]) => (
+        <button
+          key={t}
+          role="tab"
+          type="button"
+          aria-selected={value === t}
+          onClick={() => onChange(t)}
+          className={cx(
+            'min-h-11 rounded-md px-3 text-sm sm:min-h-8',
+            value === t ? 'bg-surface-2 font-semibold text-text' : 'text-muted hover:text-text',
+          )}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Day-over-day change, one decimal, integer math. */
 const dayDelta = (today: number, yesterday: number) =>
@@ -160,31 +191,7 @@ export function DashboardPage({ user }: { user: User }) {
 
           <Card
             title="Sales trend"
-            action={
-              <div
-                role="tablist"
-                aria-label="Period"
-                className="flex rounded-lg border border-border p-0.5"
-              >
-                {PERIODS.map(([p, label]) => (
-                  <button
-                    key={p}
-                    role="tab"
-                    type="button"
-                    aria-selected={period === p}
-                    onClick={() => setPeriod(p)}
-                    className={cx(
-                      'min-h-11 rounded-md px-3 text-sm sm:min-h-8',
-                      period === p
-                        ? 'bg-surface-2 font-semibold text-text'
-                        : 'text-muted hover:text-text',
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            }
+            action={<Tabs label="Period" tabs={PERIODS} value={period} onChange={setPeriod} />}
           >
             {series.isPending ? (
               <Skeleton className="h-72" />
@@ -196,26 +203,19 @@ export function DashboardPage({ user }: { user: User }) {
           </Card>
 
           <div className={cx('grid gap-4', isOwner(user) ? 'lg:grid-cols-3' : 'lg:grid-cols-2')}>
-            <Card title="In progress">
-              <dl className="grid grid-cols-3 gap-2 text-center">
-                {(['received', 'washing', 'ready'] as const).map((k) => (
-                  <Link
-                    key={k}
-                    to={`/orders?status=${k}`}
-                    className="flex min-h-11 flex-col rounded-lg p-2 hover:bg-surface-2"
-                  >
-                    <dt className="text-sm text-muted">{STATUS_LABEL[k]}</dt>
-                    <dd className="num text-2xl font-bold">{s.activeOrders[k]}</dd>
-                  </Link>
-                ))}
-              </dl>
-            </Card>
+            <Payments unpaid={s.unpaid} paid={s.paid} />
             {isOwner(user) && (
               <Card title="Low stock">
                 <LowStock count={s.lowStockCount} />
               </Card>
             )}
-            <Card title="Recent orders">
+            <Card
+              title={
+                <Link to="/orders" className="hover:underline">
+                  Recent orders
+                </Link>
+              }
+            >
               <ul className="divide-y divide-border">
                 {s.recentOrders.map((o) => (
                   <li key={o.id}>
@@ -237,6 +237,49 @@ export function DashboardPage({ user }: { user: User }) {
         </div>
       )}
     </>
+  );
+}
+
+/** Newest unpaid (partly paid included) and paid orders; unpaid rows show the balance. */
+function Payments({ unpaid, paid }: Pick<Summary, 'unpaid' | 'paid'>) {
+  const [tab, setTab] = useState<'unpaid' | 'paid'>('unpaid');
+  const { orders } = tab === 'unpaid' ? unpaid : paid;
+  return (
+    <Card
+      title="Payments"
+      action={
+        <Tabs
+          label="Payment state"
+          tabs={[
+            ['unpaid', `Unpaid ${unpaid.count}`],
+            ['paid', `Paid ${paid.count}`],
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      }
+    >
+      {orders.length === 0 ? (
+        <p className="text-muted">No {tab} orders.</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {orders.map((o) => (
+            <li key={o.id}>
+              <Link to={`/orders/${o.id}`} className="block min-h-11 py-1.5 hover:bg-surface-2">
+                <span className="block truncate">
+                  <span className="font-mono text-sm text-muted">{orderNo(o.id)}</span>{' '}
+                  {o.customerName}
+                </span>
+                <span className="flex items-baseline justify-between gap-2 text-sm">
+                  <span className="min-w-0 truncate text-muted">{o.serviceName}</span>
+                  {tab === 'unpaid' && <b className="num shrink-0">{peso(o.balanceCentavos)}</b>}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 

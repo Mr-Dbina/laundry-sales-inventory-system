@@ -284,24 +284,27 @@ test('FLOW-5 owner adjustment: below-paid blocked, discount saved, edit locked',
   await expect(page.getByTestId('balance')).toHaveText('₱140.00');
 });
 
-test('FLOW-4 update status forward; claimed hides actions; stale status shows 409', async ({
+test('FLOW-4 claim an order; claimed hides actions; stale status shows 409', async ({
   page,
   browser,
 }) => {
   await login(page, STAFF, '/orders/1');
-  await page.getByRole('button', { name: 'Mark Washing' }).click();
-  await expect(page.getByText('Marked as Washing.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Mark Washing' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Order status' }).getByRole('listitem')).toHaveText([
+    /Unclaimed/,
+    /Claimed/,
+  ]);
+  await expect(page.getByRole('button', { name: /^Mark / })).toHaveText(['Mark Claimed']);
+  await expect(page.getByText('History')).toHaveCount(0);
 
-  // Another tab claims it first; this tab's "Mark Ready" is now stale.
+  // Another tab claims it first; this tab's button is now stale.
   const other = await browser.newPage();
   await login(other, OWNER, '/orders/1');
   await other.getByRole('button', { name: 'Mark Claimed' }).click();
   await expect(other.getByText('Marked as Claimed.')).toBeVisible();
   await other.close();
 
-  await page.getByRole('button', { name: 'Mark Ready' }).click();
-  await expect(page.getByText('Cannot change status from claimed to ready.')).toBeVisible();
+  await page.getByRole('button', { name: 'Mark Claimed' }).click();
+  await expect(page.getByText('This order is already claimed.')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Mark / })).toHaveCount(0);
   await expect(page.getByTestId('balance')).toHaveText('₱140.00'); // claimed with utang is allowed
 });
@@ -341,6 +344,19 @@ test('Dashboard, reports and staff render with data', async ({ page }) => {
   await expect(page.getByRole('table', { name: 'Sales by period' })).toBeVisible();
 
   await expect(page.getByText('Not paid', { exact: true })).toBeVisible();
+
+  // Order 1 is partly paid, so it is listed as unpaid with its balance.
+  const pay = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Payments', exact: true }) });
+  await expect(pay.getByRole('tab', { name: /^Unpaid/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(pay.getByRole('link', { name: /#00001/ })).toContainText(
+    /Drop-off: standard wash.*₱140\.00/,
+  );
+  await pay.getByRole('tab', { name: /^Paid/ }).click();
+  await expect(pay.getByRole('link', { name: /#00001/ })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Recent orders' }).click();
+  await expect(page).toHaveURL(/\/orders$/);
 
   await page.goto('/reports');
   await pick(page, 'Date range', 'This year');

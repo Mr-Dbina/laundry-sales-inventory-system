@@ -33,9 +33,14 @@ export function paymentState(totalCentavos: number, paidCentavos: number): Payme
   return paidCentavos === 0 ? 'unpaid' : 'partial';
 }
 
-export const ORDER_STATUSES = ['received', 'washing', 'ready', 'claimed'] as const;
+export const ORDER_STATUSES = ['received', 'claimed'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+/** 'received' is the stored code for Unclaimed (MIG-18). */
+export const STATUS_LABEL: Record<OrderStatus, string> = {
+  received: 'Unclaimed',
+  claimed: 'Claimed',
+};
 
-/** FR-7 / ADR-6: forward only, skips allowed (received → ready). */
+/** FR-7 / ADR-6: forward only. */
 export const canTransition = (from: OrderStatus, to: OrderStatus) =>
   ORDER_STATUSES.indexOf(to) > ORDER_STATUSES.indexOf(from);

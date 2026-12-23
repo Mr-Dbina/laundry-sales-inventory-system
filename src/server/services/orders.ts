@@ -6,6 +6,7 @@ import {
   chargedWeightG,
   loadWeightG,
   paymentState,
+  STATUS_LABEL,
   type OrderStatus,
   type PaymentState,
 } from '../../shared/pricing.js';
@@ -290,7 +291,7 @@ export function listOrders(orm: Orm, query: ListOrdersQuery) {
   };
 }
 
-/** API-19: order with adjustments, payments, and the soap movements it caused. */
+/** API-19: order with add-ons, adjustments and payments. */
 export function getOrderDetail(orm: Orm, id: number) {
   const order = getOrderRow(orm, id);
   const createdByName =
@@ -327,20 +328,6 @@ export function getOrderDetail(orm: Orm, id: number) {
       .where(eq(payments.orderId, id))
       .orderBy(asc(payments.id))
       .all(),
-    movements: orm
-      .select({
-        id: inventoryMovements.id,
-        itemId: inventoryMovements.itemId,
-        itemName: inventoryItems.name,
-        unit: inventoryItems.unit,
-        deltaMilli: inventoryMovements.deltaMilli,
-        createdAt: inventoryMovements.createdAt,
-      })
-      .from(inventoryMovements)
-      .innerJoin(inventoryItems, eq(inventoryItems.id, inventoryMovements.itemId))
-      .where(eq(inventoryMovements.orderId, id))
-      .orderBy(asc(inventoryMovements.id))
-      .all(),
   };
 }
 
@@ -354,7 +341,7 @@ export function changeStatus(orm: Orm, actorId: number, id: number, to: OrderSta
       throw new AppError(
         'INVALID_TRANSITION',
         409,
-        `Cannot change status from ${before.status} to ${to}.`,
+        `This order is already ${STATUS_LABEL[before.status].toLowerCase()}.`,
         [{ currentStatus: before.status }],
       );
     const now = new Date().toISOString();

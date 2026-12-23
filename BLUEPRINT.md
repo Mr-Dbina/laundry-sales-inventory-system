@@ -35,6 +35,7 @@ Offline-first laundry shop sales tracker. This file is the brain of the app: pro
 | A24 | Resolved (2026-12-19) | Owner UI simplification: inventory units are only kg, L or pcs (normalized server-side); low-stock threshold is a whole number; restock/adjust have no note field (adjust stores "manual adjustment"); deleting an item or a staff account is a soft delete (item: `is_active = 0` and its soap mappings removed; staff: `deleted_at` set, username renamed `name#id` so it can be reused, owner protected). UI says "Not paid" for utang; API paths keep `utang`. Settings tabs: Services (active only), Soap mapping, Backup; theme is a sidebar light/dark toggle; the sidebar no longer collapses | 1, 2, 3 | — |
 | A25 | Resolved (2026-12-19) | Owner UI fixes: the custom Select shows its label above the box like other fields; Orders has no From/To date filter (Reports keeps its range); New order has no Note field (API still accepts `note`); Settings > Services has no Active switch. Both Drop-off services had been switched off with that switch and vanished from New order; MIG-15 turns the 7 shop services back on and re-converts soaps re-created in litres to pcs (10 L = 1 pc) | 1, 2, 4 | — |
 | A26 | Resolved (2026-12-19) | Owner order simplification: Weight (kg) is gone from New order, Edit order, Order detail, Orders, Reports and the orders CSV; the API no longer takes or returns `weightG`, and the server stores `weight_g` = loads × 8 kg (capped at 200 kg by its CHECK). Adjust price Reason is optional (blank saves "No reason given"). Reports > Not paid has no Age column (table or CSV). One Dryer extension (₱25) replaces the self-service and drop-off rows, plus a Wash extension (₱25); neither deducts stock (MIG-17 deactivates the old rows). Drop-off services (`includes_soap`) hide and reject the Liquid detergent and Fabcon add-ons; switching service clears hidden add-on quantities | 1, 2, 3, 4 | — |
+| A27 | Resolved (2026-12-23) | Owner: orders have two statuses, Unclaimed and Claimed. Unclaimed is stored as `received`; MIG-18 (0018) moves washing/ready orders to it, and the CHECK still lists the unused codes. The dashboard "In progress" card is replaced by "Payments" (Unpaid / Paid tabs; partly paid counts as unpaid). The order detail History panel and the API's `movements` field are removed; stock movements and the audit log are still recorded | 1, 2, 3, 4 | — |
 | A10 | Assumption | Staff permission keys: create order, update status, record payment, view inventory, manage inventory, view analytics. Defaults: first four on, last two off | 1, 2, 4 | Access too wide or too narrow; owner can toggle |
 | A11 | Constraint | Sale date = order creation date; cash collected = payment date; they are reported separately | 1, 2, 4 | Mixing them would distort the graph |
 | A12 | Constraint | No cancellation, void, or refund. Owner-only price adjustments and owner-only edits of unpaid orders | 1, 2, 4 | Money corrections need another mechanism |
@@ -98,7 +99,7 @@ LaundryTrack is a sales tracker for one laundry shop. Staff create an order at t
 **In scope (v1):**
 - Login for owner and staff; owner-managed accounts and permissions
 - Create order: name (required), phone (optional), service, weight, auto price, min 7 kg
-- Order lifecycle: Received, Washing, Ready, Claimed
+- Order lifecycle: Unclaimed, Claimed
 - Payments: Cash, GCash, partial; balance and utang
 - Owner-only adjustments (negative or positive) with reason
 - Owner-only edit of service or weight on unpaid orders, logged
@@ -212,9 +213,9 @@ Give the shop one offline-capable record of every sale, payment, and stock movem
   - [ ] Given filters, when applied, then the list and count update and pagination resets.
 - **Edge cases:** no results; two customers with the same name; very long names.
 
-**US-6 (P0):** As staff, I want to move an order through Received, Washing, Ready, Claimed.
+**US-6 (P0):** As staff, I want to mark an order Claimed when the customer picks it up.
 - **Acceptance criteria:**
-  - [ ] Given an order in Received, when I tap Washing, then status and updated time change and an audit row is written.
+  - [ ] Given an Unclaimed order, when I tap Mark Claimed, then status and updated time change and an audit row is written.
   - [ ] Given Claimed, then no further status change is offered.
 - **Edge cases:** double tap; stale page with an old status; claimed with unpaid balance (allowed).
 
@@ -313,7 +314,7 @@ Give the shop one offline-capable record of every sale, payment, and stock movem
 | FR-4 | The system shall compute price on the server as max(weight_g, 7000) × rate_centavos_per_kg / 1000, rounded to the nearest centavo | P0 | US-4 |
 | FR-5 | The system shall snapshot service name and rate on each order | P0 | US-4, US-15 |
 | FR-6 | The system shall deduct service consumables from inventory inside the order transaction | P0 | US-4, US-12 |
-| FR-7 | The system shall enforce forward-only status transitions Received → Washing → Ready → Claimed | P0 | US-6 |
+| FR-7 | The system shall enforce forward-only status transition Unclaimed → Claimed | P0 | US-6 |
 | FR-8 | The system shall record payments with amount, method, paid_at, and recorder | P0 | US-7 |
 | FR-9 | The system shall derive payment state from paid vs total and show the balance | P0 | US-7, US-10 |
 | FR-10 | The system shall allow owner-only adjustments with a non-zero amount and a reason | P0 | US-8 |
@@ -433,7 +434,7 @@ Settings (SCR-10)            owner
 
 **FLOW-3: Record payment** — Orders → find order → Add payment → amount → method → Save → balance updates → toast. Partial leaves state Partial; full sets Paid; overpay rejected.
 
-**FLOW-4: Status update** — Order detail → next status button → status changes → audit row. No backward transition; Claimed is final.
+**FLOW-4: Status update** — Order detail → Mark Claimed → status changes → audit row. No backward transition; Claimed is final.
 
 **FLOW-5: Owner adjustment** — Order detail → Adjust → amount (±) → reason → Save → total and balance recompute; blocked if total would fall below paid.
 
@@ -783,7 +784,7 @@ Full table definitions and SQL are in Doc 4.
 
 **API-20: Update status**
 - `PATCH /orders/:id/status`; `{ status }`; permission `orders.update_status`
-- Allowed: received → washing → ready → claimed, and forward skips (received → ready)
+- Allowed: received (shown as Unclaimed) → claimed
 - Errors: 409 INVALID_TRANSITION; 404; 403
 - On `claimed`: set `claimed_at`; balance may remain > 0
 
@@ -802,7 +803,7 @@ Full table definitions and SQL are in Doc 4.
 
 **API-24: Dashboard summary**
 - `GET /analytics/summary?date=YYYY-MM-DD` (defaults to today Manila)
-- Returns: salesTodayCentavos, ordersToday, collectedTodayCentavos, utangCentavos, activeOrders {received, washing, ready}, lowStockCount, recentOrders (5)
+- Returns: salesTodayCentavos, ordersToday, collectedTodayCentavos, utangCentavos, unpaid and paid {count, orders (5 newest)}, lowStockCount, recentOrders (5)
 
 **API-25: Sales series**
 - **Method and path:** `GET /api/v1/analytics/series`
@@ -1139,7 +1140,7 @@ CI runs on GitHub Actions; deployment is manual on the shop PC (no cloud runner 
 
 ### 1.1 Summary
 
-A user logs in and lands on Dashboard (owner) or Orders (staff). Staff create an order in a drawer, move it through washing and ready, and take payments when money arrives. The owner watches the dashboard, adjusts prices when a service is not fully delivered, restocks soap, and manages staff. Remote use is the same app through the tunnel, so there is no separate mobile experience.
+A user logs in and lands on Dashboard (owner) or Orders (staff). Staff create an order in a drawer, take payments when money arrives, and mark it Claimed at pickup. The owner watches the dashboard, adjusts prices when a service is not fully delivered, restocks soap, and manages staff. Remote use is the same app through the tunnel, so there is no separate mobile experience.
 
 ### 1.2 User Types and Entry Points
 
@@ -1356,9 +1357,9 @@ System
 | E4 | Total utang | KPI card | Sum of balances; links to Reports → Utang | "Utang" |
 | E5 | Period tabs | Tabs | Week / Month / Year; default Week | "Week" "Month" "Year" |
 | E6 | Sales chart | Line chart | Points with tooltip (sales + orders); delta label | "Sales trend" |
-| E7 | Active orders | Card | Counts by Received / Washing / Ready | "In progress" |
+| E7 | Payments | Card with tabs | Unpaid (default, partly paid included) and Paid with counts; 5 newest each; unpaid rows show the balance beside the service | "Payments" |
 | E8 | Low stock | Card | Item count; owner only; links to Inventory | "Low stock" |
-| E9 | Recent orders | List | 5 newest with status chip | "Recent orders" |
+| E9 | Recent orders | List | 5 newest with status chip; title links to Orders | "Recent orders" |
 | E10 | New order | Primary button | Opens SCR-4; only in the empty state (owner, 2026-12-23) | "New order" |
 
 **Data:** API-24, API-25, API-17 (limit 5). **States:** loading skeletons; empty ("No sales yet. Create the first order."); error with retry.
@@ -1418,14 +1419,13 @@ System
 |---|---|---|---|---|
 | E1 | Order number | Heading | `#00042` | — |
 | E2 | Customer | Text | Name, phone link if present | — |
-| E3 | Status stepper | Steps | Forward action buttons | "Received" "Washing" "Ready" "Claimed" |
+| E3 | Status stepper | Steps | Mark Claimed button | "Unclaimed" "Claimed" |
 | E4 | Details | Definition list | Service, weight, charged kg, rate, created by, dates | — |
 | E5 | Totals | Summary | Base, adjustments, total, paid, balance | — |
 | E6 | Payment history | List | Amount, method, time, recorder | — |
 | E7 | Add payment | Primary button | Opens panel; hidden if balance 0 | "Add payment" |
 | E8 | Adjust | Secondary button | Owner only; opens form | "Adjust price" |
 | E9 | Edit order | Secondary button | Owner only; disabled if paid > 0 | "Edit order" |
-| E10 | Audit | Collapsible list | Status, edits, adjustments | "History" |
 
 **States:** loading skeleton; error; paid state hides Add payment; claimed hides status actions. **Validation:** payment ≤ balance; adjustment ≠ 0 and reason required.
 
@@ -1583,7 +1583,7 @@ Updated 2026-12-19 to the owner's A&A LaundryTrack mock (`aa-laundrytrack.html`)
 | `--ok` | Success / paid | #38C47C | `--success` |
 | `--wn` | Warning / low stock | #F59E0B | `--warning` |
 | `--er` | Error / negative | #EF5B5B | `--danger`, `--danger-text` |
-| `--bl` | Info / washing | #5BB0E0 | Tailwind `info` |
+| `--bl` | Info | #5BB0E0 | Tailwind `info` |
 
 ### 2.2 Light Theme (alternative)
 
@@ -1608,7 +1608,7 @@ Brand tokens (`--gold`, `--ink`, `--navy`, `--blue`) are shared.
 - Text contrast ≥ 4.5:1 (3:1 for large text and UI borders).
 - Never color alone: status chips include text; low stock includes "Low".
 - Gold is reserved for primary actions, active nav (3 px gold bar), links and the order progress bar; primary buttons use `--ink` text on gold.
-- Status chips: received muted, washing blue (`--bl`), ready green, claimed gold.
+- Status chips: unclaimed muted, claimed gold.
 - Sales trend: gold line with gold-to-blue area fade; dashed grid in `--border`; tooltip uses `--surface-2`.
 - Brand badge: "A&A" in gold on a navy rounded square with a blue wave (`Logo` in `ui.tsx`).
 
@@ -1702,7 +1702,7 @@ Brand tokens (`--gold`, `--ink`, `--navy`, `--blue`) are shared.
 - **Error:** what happened, what to do, retry button
 
 ### CMP-9: Status Chips
-- Received: neutral; Washing: accent; Ready: success; Claimed: muted
+- Unclaimed: neutral; Claimed: accent
 - Payment: Unpaid danger, Partial warning, Paid success
 - Always text + color; never color alone
 
@@ -2340,7 +2340,7 @@ CREATE TABLE settings (
 | ID | Name | Values | Used by | Storage |
 |---|---|---|---|---|
 | ENUM-1 | user_role | owner, staff | users.role | CHECK |
-| ENUM-2 | order_status | received, washing, ready, claimed | orders.status | CHECK |
+| ENUM-2 | order_status | received (Unclaimed), claimed; washing and ready unused since MIG-18 | orders.status | CHECK |
 | ENUM-3 | payment_method | cash, gcash | payments.method | CHECK |
 | ENUM-4 | movement_reason | sale, restock, adjustment | inventory_movements.reason | CHECK |
 | ENUM-5 | permission_key | orders.create, orders.update_status, payments.record, inventory.view, inventory.manage, analytics.view | users.permissions_json | JSON validated in app |
@@ -2368,7 +2368,7 @@ Adding a value later: new migration that rebuilds the table CHECK (SQLite cannot
 | IDX-12 | order_adjustments | idx_adjustments_order_id | order_id | B-tree | No | Order detail adjustments |
 | IDX-13 | inventory_movements | idx_movements_item_created | item_id, created_at DESC | B-tree | No | Item history |
 | IDX-14 | inventory_movements | idx_movements_order_id | order_id | B-tree | No | Order detail soap usage |
-| IDX-15 | audit_log | idx_audit_entity | entity_type, entity_id, created_at DESC | B-tree | No | Order history panel |
+| IDX-15 | audit_log | idx_audit_entity | entity_type, entity_id, created_at DESC | B-tree | No | Audit lookup per order |
 
 - Outer `UNIQUE` constraints on `orders.client_request_id` and `payments.client_request_id` create automatic indexes.
 - No speculative indexes; every index names its query.

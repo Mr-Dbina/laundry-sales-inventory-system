@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { STATUS_LABEL } from '../../shared/pricing.js';
 import type { Orm } from '../db/orm.js';
 import { fixed, manilaStamp, toCsv } from '../lib/csv.js';
 import { manilaToday } from '../lib/periods.js';
@@ -84,7 +85,7 @@ export function reportRoutes(orm: Orm) {
       fixed(o.totalCentavos, 2),
       fixed(o.paidCentavos, 2),
       fixed(o.totalCentavos - o.paidCentavos, 2),
-      o.status,
+      STATUS_LABEL[o.status].toLowerCase(),
       manilaStamp(o.claimedAt),
     ]);
     const header = [

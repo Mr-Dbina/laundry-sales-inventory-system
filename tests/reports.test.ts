@@ -83,8 +83,8 @@ describe('auth on analytics, reports, settings', () => {
 
 describe('analytics (API-24, API-25)', () => {
   it('summary returns today KPIs in Manila time', async () => {
-    const a = order('2026-12-14T16:30:00.000Z', 84000, { paid: 30000, status: 'washing' }); // Dec 15 00:30
-    order('2026-12-15T15:59:00.000Z', 90000, { status: 'ready' }); // Dec 15 23:59
+    const a = order('2026-12-14T16:30:00.000Z', 84000, { paid: 30000 }); // Dec 15 00:30
+    order('2026-12-15T15:59:00.000Z', 90000); // Dec 15 23:59
     order('2026-12-15T16:00:00.000Z', 50000); // Dec 16 00:00
     order('2026-12-10T02:00:00.000Z', 70000, { paid: 70000, status: 'claimed' });
     payment(a, 30000, 'cash', '2026-12-15T03:00:00.000Z');
@@ -102,9 +102,14 @@ describe('analytics (API-24, API-25)', () => {
       ordersToday: 2,
       collectedTodayCentavos: 30000,
       utangCentavos: 54000 + 90000 + 50000,
-      activeOrders: { received: 1, washing: 1, ready: 1 },
+      unpaid: { count: 3 },
+      paid: { count: 1, orders: [{ balanceCentavos: 0 }] },
       lowStockCount: 1,
     });
+    // Newest first; the partly paid order counts as unpaid.
+    expect(data.unpaid.orders.map((o: { balanceCentavos: number }) => o.balanceCentavos)).toEqual([
+      50000, 90000, 54000,
+    ]);
     expect(data.recentOrders).toHaveLength(4);
     expect(data.recentOrders[0].createdAt).toBe('2026-12-15T16:00:00.000Z');
     expect(
@@ -212,15 +217,13 @@ describe('reports (API-26 to API-29)', () => {
   it('utang is oldest first with ageDays; status counts cover every status', async () => {
     order('2026-12-17T02:00:00.000Z', 5000, { name: 'Newer' });
     order('2026-12-01T02:00:00.000Z', 8000, { paid: 3000, name: 'Older', status: 'claimed' });
-    order('2026-12-05T02:00:00.000Z', 1000, { paid: 1000, status: 'ready' });
+    order('2026-12-05T02:00:00.000Z', 1000, { paid: 1000 });
     const u = (await get('/reports/utang')).data;
     expect(u.map((r: { customerName: string }) => r.customerName)).toEqual(['Older', 'Newer']);
     expect(u[0]).toMatchObject({ balanceCentavos: 5000 });
     expect(u[0].ageDays - u[1].ageDays).toBe(16);
     expect((await get('/reports/status-counts')).data).toEqual({
-      received: 1,
-      washing: 0,
-      ready: 1,
+      received: 2,
       claimed: 1,
     });
   });
@@ -253,7 +256,7 @@ describe('CSV exports (API-30, API-31)', () => {
     expect(lines).toHaveLength(7); // header + 5 rows + trailing empty
     expect(text.replace(/\r\n/g, '')).not.toContain('\n');
     expect(lines[1]).toBe(
-      `${id},2026-12-15 00:30,'=CMD|' /C calc'!A0,,"Wash, dry, fold + soap",882.00,0.00,882.00,received,`,
+      `${id},2026-12-15 00:30,'=CMD|' /C calc'!A0,,"Wash, dry, fold + soap",882.00,0.00,882.00,unclaimed,`,
     );
     expect(lines[2]).toContain('"Cruz, ""Ana"""');
     expect(lines[3]).toContain(",'+639171234567,");

@@ -135,13 +135,6 @@ export type OrderDetail = {
     paidAt: string;
     recordedByName: string;
   }[];
-  movements: {
-    id: number;
-    itemName: string;
-    unit: string;
-    deltaMilli: number;
-    createdAt: string;
-  }[];
 };
 
 export type Page<T> = {
@@ -195,7 +188,8 @@ export type Summary = {
   ordersToday: number;
   collectedTodayCentavos: number;
   utangCentavos: number;
-  activeOrders: { received: number; washing: number; ready: number };
+  unpaid: { count: number; orders: OrderSummary[] };
+  paid: { count: number; orders: OrderSummary[] };
   lowStockCount: number;
   recentOrders: OrderSummary[];
 };

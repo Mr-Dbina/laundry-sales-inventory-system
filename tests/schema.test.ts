@@ -270,17 +270,48 @@ describe('up, down, up on an empty file', () => {
   it('reverts every migration and re-applies them', () => {
     const d = mkdtempSync(join(tmpdir(), 'lt-updown-'));
     const fresh = openDb(join(d, 'x.db'));
-    expect(migrateUp(fresh)).toHaveLength(17);
+    expect(migrateUp(fresh)).toHaveLength(18);
     expect(migrateUp(fresh)).toHaveLength(0);
-    expect(migrateDown(fresh, Infinity)).toHaveLength(17);
+    expect(migrateDown(fresh, Infinity)).toHaveLength(18);
     const left = fresh
       .prepare(
         `SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name <> 'schema_migrations'`,
       )
       .all();
     expect(left).toEqual([]);
-    expect(migrateUp(fresh)).toHaveLength(17);
+    expect(migrateUp(fresh)).toHaveLength(18);
     fresh.close();
+    rmSync(d, { recursive: true, force: true });
+  });
+});
+
+describe('migration 0018 (two order statuses)', () => {
+  it('turns washing and ready into received; claimed orders stay', () => {
+    const d = mkdtempSync(join(tmpdir(), 'lt-0018-'));
+    const old = openDb(join(d, 'x.db'));
+    migrateUp(old);
+    migrateDown(old, 1);
+    old
+      .prepare(
+        `INSERT INTO users (username, display_name, password_hash, role, created_at, updated_at)
+         VALUES ('admin', 'Owner', 'x', 'owner', ?, ?)`,
+      )
+      .run(NOW, NOW);
+    const add = old.prepare(
+      `INSERT INTO orders (customer_name, service_id, service_name, weight_g, charged_weight_g,
+         price_centavos_per_load, base_centavos, total_centavos, status, claimed_at, created_by, created_at, updated_at)
+       VALUES ('Maria', 1, 'Wash', 8000, 8000, 100, 100, 100, ?, ?, 1, ?, ?)`,
+    );
+    for (const s of ['received', 'washing', 'ready', 'claimed'])
+      add.run(s, s === 'claimed' ? NOW : null, NOW, NOW);
+    expect(migrateUp(old)).toEqual(['0018_two_order_statuses']);
+    expect(old.prepare('SELECT status FROM orders ORDER BY id').pluck().all()).toEqual([
+      'received',
+      'received',
+      'received',
+      'claimed',
+    ]);
+    old.close();
     rmSync(d, { recursive: true, force: true });
   });
 });

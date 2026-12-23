@@ -52,11 +52,9 @@ describe('pricing (FR-4)', () => {
   });
 
   it('allows forward transitions and skips only', () => {
-    expect(canTransition('received', 'washing')).toBe(true);
-    expect(canTransition('received', 'ready')).toBe(true);
-    expect(canTransition('ready', 'claimed')).toBe(true);
-    expect(canTransition('washing', 'received')).toBe(false);
-    expect(canTransition('washing', 'washing')).toBe(false);
+    expect(canTransition('received', 'claimed')).toBe(true);
+    expect(canTransition('received', 'received')).toBe(false);
+    expect(canTransition('claimed', 'received')).toBe(false);
     expect(canTransition('claimed', 'claimed')).toBe(false);
   });
 

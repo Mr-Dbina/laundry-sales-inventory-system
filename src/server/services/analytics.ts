@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
 import type { OrderStatus } from '../../shared/pricing.js';
 import type { Orm } from '../db/orm.js';
 import { inventoryItems, orders, payments, users } from '../db/schema.js';
@@ -43,9 +43,27 @@ function statusCounts(orm: Orm) {
     .from(orders)
     .groupBy(orders.status)
     .all();
-  const counts: Record<OrderStatus, number> = { received: 0, washing: 0, ready: 0, claimed: 0 };
+  const counts: Record<OrderStatus, number> = { received: 0, claimed: 0 };
   for (const r of rows) counts[r.status] = r.n;
   return counts;
+}
+
+/** Count and the 5 newest orders matching `where` (all orders without it). */
+function newestOrders(orm: Orm, where?: SQL) {
+  const count = orm
+    .select({ n: sql<number>`count(*)` })
+    .from(orders)
+    .where(where)
+    .get()!.n;
+  const newest = orm
+    .select()
+    .from(orders)
+    .where(where)
+    .orderBy(desc(orders.createdAt), desc(orders.id))
+    .limit(5)
+    .all()
+    .map(toOrderSummary);
+  return { count, orders: newest };
 }
 
 /** API-24. */
@@ -71,22 +89,17 @@ export function dashboardSummary(orm: Orm, date = manilaToday()) {
       ),
     )
     .get()!.n;
-  const { received, washing, ready } = statusCounts(orm);
   return {
     date,
     salesTodayCentavos: today.salesCentavos,
     ordersToday: today.orders,
     collectedTodayCentavos: collected,
     utangCentavos: utang,
-    activeOrders: { received, washing, ready },
+    // Partly paid orders count as unpaid.
+    unpaid: newestOrders(orm, sql`${orders.totalCentavos} > ${orders.paidCentavos}`),
+    paid: newestOrders(orm, sql`${orders.paidCentavos} >= ${orders.totalCentavos}`),
     lowStockCount,
-    recentOrders: orm
-      .select()
-      .from(orders)
-      .orderBy(desc(orders.createdAt), desc(orders.id))
-      .limit(5)
-      .all()
-      .map(toOrderSummary),
+    recentOrders: newestOrders(orm).orders,
   };
 }
 

@@ -3,22 +3,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { canTransition, ORDER_STATUSES, type OrderStatus } from '../../shared/pricing';
+import {
+  canTransition,
+  ORDER_STATUSES,
+  STATUS_LABEL,
+  type OrderStatus,
+} from '../../shared/pricing';
 import { usePageTitle } from '../components/Layout';
 import { useToast } from '../components/Toast';
-import {
-  Button,
-  Card,
-  ErrorState,
-  PaymentChip,
-  Skeleton,
-  STATUS_LABEL,
-  StatusChip,
-  cx,
-} from '../components/ui';
+import { Button, Card, ErrorState, PaymentChip, Skeleton, StatusChip, cx } from '../components/ui';
 import { api, ApiError, errorMessage, qk, type OrderDetail, type User } from '../lib/api';
 import { can, isOwner } from '../lib/auth';
-import { dateTime, orderNo, peso, qty } from '../lib/format';
+import { dateTime, orderNo, peso } from '../lib/format';
 import { ErrorPage } from './ErrorPage';
 import { AdjustModal, EditOrderModal, PaymentModal } from './OrderModals';
 
@@ -72,28 +68,11 @@ export function OrderDetailPage({ user }: { user: User }) {
       </div>
     );
 
-  const { order: o, payments, adjustments, movements, addons } = query.data;
+  const { order: o, payments, adjustments, addons } = query.data;
   const owner = isOwner(user);
   const next = ORDER_STATUSES.filter((s) => canTransition(o.status, s));
   const currentIdx = ORDER_STATUSES.indexOf(o.status);
   const adjTotal = adjustments.reduce((s, a) => s + a.amountCentavos, 0);
-
-  const history = [
-    { at: o.createdAt, text: `Order created by ${o.createdByName ?? 'unknown'}` },
-    ...movements.map((m) => ({
-      at: m.createdAt,
-      text: `Soap used: ${m.itemName} ${qty(m.deltaMilli)} ${m.unit}`,
-    })),
-    ...adjustments.map((a) => ({
-      at: a.createdAt,
-      text: `Price adjusted ${a.amountCentavos > 0 ? '+' : ''}${peso(a.amountCentavos)} by ${a.createdByName}: ${a.reason}`,
-    })),
-    ...payments.map((p) => ({
-      at: p.paidAt,
-      text: `Payment ${peso(p.amountCentavos)} (${p.method === 'cash' ? 'Cash' : 'GCash'}) by ${p.recordedByName}`,
-    })),
-    ...(o.claimedAt ? [{ at: o.claimedAt, text: 'Claimed' }] : []),
-  ].sort((a, b) => a.at.localeCompare(b.at));
 
   return (
     <>
@@ -127,7 +106,7 @@ export function OrderDetailPage({ user }: { user: User }) {
           </Card>
 
           <Card title="Status">
-            <ol className="mb-4 grid grid-cols-4" aria-label="Order status">
+            <ol className="mb-4 grid grid-cols-2" aria-label="Order status">
               {ORDER_STATUSES.map((s, i) => (
                 <li
                   key={s}
@@ -245,22 +224,6 @@ export function OrderDetailPage({ user }: { user: User }) {
                 ))}
               </ul>
             )}
-          </Card>
-
-          <Card>
-            <details>
-              <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold sm:text-lg">
-                History
-              </summary>
-              <ol className="mt-2 divide-y divide-border text-sm">
-                {history.map((h, i) => (
-                  <li key={i} className="py-2">
-                    <div className="break-words">{h.text}</div>
-                    <div className="text-muted">{dateTime(h.at)}</div>
-                  </li>
-                ))}
-              </ol>
-            </details>
           </Card>
         </div>
       </div>

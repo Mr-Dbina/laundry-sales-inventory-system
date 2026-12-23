@@ -24,7 +24,7 @@ import {
   type ReactNode,
   type TextareaHTMLAttributes,
 } from 'react';
-import type { OrderStatus, PaymentState } from '../../shared/pricing';
+import { STATUS_LABEL, type OrderStatus, type PaymentState } from '../../shared/pricing';
 import { OFFLINE_ERROR } from '../lib/api';
 import { useOnline } from '../lib/net';
 
@@ -752,16 +752,8 @@ export function Chip({ tone, children }: { tone: Tone; children: ReactNode }) {
   );
 }
 
-export const STATUS_LABEL: Record<OrderStatus, string> = {
-  received: 'Received',
-  washing: 'Washing',
-  ready: 'Ready',
-  claimed: 'Claimed',
-};
 const STATUS_TONE: Record<OrderStatus, Tone> = {
   received: 'muted',
-  washing: 'info',
-  ready: 'success',
   claimed: 'accent',
 };
 export const StatusChip = ({ status }: { status: OrderStatus }) => (

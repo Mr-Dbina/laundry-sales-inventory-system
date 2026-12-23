@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ORDER_STATUSES } from '../../shared/pricing';
+import { ORDER_STATUSES, STATUS_LABEL } from '../../shared/pricing';
 import { DataTable } from '../components/DataTable';
 import { usePageTitle } from '../components/Layout';
 import {
@@ -16,7 +16,6 @@ import {
   PaymentChip,
   Select,
   SkeletonRows,
-  STATUS_LABEL,
   StatusChip,
   cx,
 } from '../components/ui';

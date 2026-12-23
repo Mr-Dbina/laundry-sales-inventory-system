@@ -130,17 +130,20 @@ describe('POST /orders (API-18)', () => {
         `INSERT INTO service_consumables (service_id, item_id, qty_milli) VALUES (13, 1, 2000), (13, 2, 750)`,
       )
       .run();
-    const { body } = await create(); // 4 loads
+    await create(); // 4 loads
     expect(
       t.db.prepare(`SELECT name, quantity_milli AS q FROM inventory_items ORDER BY id`).all(),
     ).toEqual([
       { name: 'Detergent', q: 2000 },
       { name: 'Fabcon', q: -2500 }, // A14: negative allowed, sale not blocked
     ]);
-    const detail = await json(await t.request('GET', `/orders/${body.data.id}`, undefined, staff));
-    expect(detail.data.movements).toMatchObject([
-      { itemName: 'Detergent', deltaMilli: -8000 },
-      { itemName: 'Fabcon', deltaMilli: -3000 },
+    expect(
+      t.db
+        .prepare(`SELECT item_id AS i, delta_milli AS d FROM inventory_movements ORDER BY id`)
+        .all(),
+    ).toEqual([
+      { i: 1, d: -8000 },
+      { i: 2, d: -3000 },
     ]);
   });
 
@@ -211,7 +214,7 @@ describe('GET /orders and /orders/:id (API-17, API-19)', () => {
       await create({ customerName: name });
     await t.request('POST', '/orders/1/payments', { amountCentavos: 88000, method: 'cash' }, staff);
     await t.request('POST', '/orders/2/payments', { amountCentavos: 100, method: 'gcash' }, staff);
-    await t.request('PATCH', '/orders/3/status', { status: 'washing' }, staff);
+    await t.request('PATCH', '/orders/3/status', { status: 'claimed' }, staff);
 
     const list = async (qs: string) =>
       (await json(await t.request('GET', `/orders?${qs}`, undefined, staff))).data;
@@ -227,7 +230,8 @@ describe('GET /orders and /orders/:id (API-17, API-19)', () => {
     expect((await list('paymentState=paid')).items).toMatchObject([{ id: 1 }]);
     expect((await list('paymentState=partial')).items).toMatchObject([{ id: 2 }]);
     expect((await list('paymentState=unpaid')).total).toBe(2);
-    expect((await list('status=washing')).items).toMatchObject([{ id: 3, status: 'washing' }]);
+    expect((await list('status=claimed')).items).toMatchObject([{ id: 3, status: 'claimed' }]);
+    expect((await list('status=received')).total).toBe(3);
 
     const page = await list('limit=3&page=2');
     expect(page).toMatchObject({ page: 2, limit: 3, total: 4, totalPages: 2 });
@@ -284,39 +288,37 @@ describe('GET /orders and /orders/:id (API-17, API-19)', () => {
 });
 
 describe('PATCH /orders/:id/status (API-20)', () => {
-  it('TEST-11: moves forward with audit, allows skips, rejects backward and repeats', async () => {
+  it('TEST-11: claims once with audit, rejects backward, repeats and old statuses', async () => {
     await create();
     const move = (status: string) => t.request('PATCH', '/orders/1/status', { status }, staff);
 
-    expect((await move('washing')).status).toBe(200);
-    const stale = await move('washing'); // stale page / double tap
-    expect(stale.status).toBe(409);
-    expect((await json(stale)).error).toMatchObject({
-      code: 'INVALID_TRANSITION',
-      details: [{ currentStatus: 'washing' }],
-    });
-    expect((await move('received')).status).toBe(409);
-
-    const claimed = await json(await move('claimed')); // skip over ready
+    expect((await move('washing')).status).toBe(400);
+    expect((await move('ready')).status).toBe(400);
+    const claimed = await json(await move('claimed'));
     expect(claimed.data.status).toBe('claimed');
     expect(claimed.data.claimedAt).toEqual(expect.any(String));
     expect(claimed.data.balanceCentavos).toBe(88000); // claimed with utang is allowed
-    expect((await move('ready')).status).toBe(409);
+
+    const stale = await move('claimed'); // stale page / double tap
+    expect(stale.status).toBe(409);
+    expect((await json(stale)).error).toMatchObject({
+      code: 'INVALID_TRANSITION',
+      message: 'This order is already claimed.',
+      details: [{ currentStatus: 'claimed' }],
+    });
+    expect((await move('received')).status).toBe(409);
     expect((await move('void')).status).toBe(400);
 
     const audit = t.db
       .prepare(`SELECT details_json AS d FROM audit_log WHERE action = 'order.status_changed'`)
       .all() as { d: string }[];
-    expect(audit.map((a) => JSON.parse(a.d))).toEqual([
-      { old: 'received', new: 'washing' },
-      { old: 'washing', new: 'claimed' },
-    ]);
+    expect(audit.map((a) => JSON.parse(a.d))).toEqual([{ old: 'received', new: 'claimed' }]);
   });
 
   it('applies only one of two simultaneous identical transitions', async () => {
     await create();
     const results = await Promise.all(
-      [1, 2].map(() => t.request('PATCH', '/orders/1/status', { status: 'ready' }, staff)),
+      [1, 2].map(() => t.request('PATCH', '/orders/1/status', { status: 'claimed' }, staff)),
     );
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
   });
@@ -325,7 +327,7 @@ describe('PATCH /orders/:id/status (API-20)', () => {
     await create();
     await t.request('PATCH', '/users/2', { permissions: { 'orders.update_status': false } }, owner);
     expect(
-      (await t.request('PATCH', '/orders/1/status', { status: 'washing' }, staff)).status,
+      (await t.request('PATCH', '/orders/1/status', { status: 'claimed' }, staff)).status,
     ).toBe(403);
   });
 });

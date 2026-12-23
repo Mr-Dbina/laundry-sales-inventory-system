@@ -81,7 +81,7 @@ export const orders = sqliteTable('orders', {
   baseCentavos: integer('base_centavos').notNull(),
   totalCentavos: integer('total_centavos').notNull(),
   paidCentavos: integer('paid_centavos').notNull().default(0),
-  status: text('status', { enum: ['received', 'washing', 'ready', 'claimed'] })
+  status: text('status', { enum: ['received', 'claimed'] })
     .notNull()
     .default('received'),
   note: text('note'),

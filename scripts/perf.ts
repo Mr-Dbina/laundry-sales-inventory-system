@@ -13,7 +13,7 @@ import { hashPassword } from '../src/server/services/password.js';
 
 const ORDERS = 15_000;
 const RUNS = 50;
-const STATUSES = ['received', 'washing', 'ready', 'claimed'] as const;
+const STATUSES = ['received', 'claimed'] as const;
 const NAMES = ['Maria Santos', 'Jose Reyes', 'Ana Cruz', 'Juan Dela Cruz', 'Liza Garcia'];
 
 const dir = mkdtempSync(join(tmpdir(), 'lt-perf-'));
@@ -54,10 +54,10 @@ try {
           total,
           total,
           paid,
-          STATUSES[i % 4],
+          STATUSES[i % 2],
           at,
           at,
-          i % 4 === 3 ? at : null,
+          i % 2 === 1 ? at : null,
         ).lastInsertRowid,
       );
       if (paid > 0) payment.run(id, paid, i % 3 ? 'cash' : 'gcash', at, at);
