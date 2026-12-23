@@ -309,3 +309,34 @@ describe('owner user management (API-4 to API-7)', () => {
     expect((await t.request('GET', '/auth/me', undefined, other)).status).toBe(401);
   });
 });
+
+describe('owner changes their own password', () => {
+  const change = (currentPassword: string, newPassword: string, cookie?: string) =>
+    t.request('POST', '/auth/change-password', { currentPassword, newPassword }, cookie);
+
+  it('rejects a wrong current password (400, still signed in) and a short new one', async () => {
+    const owner = await t.login('admin', OWNER_PASSWORD);
+    const wrong = await change('not-it-at-all', 'brand-new-pass', owner);
+    expect(wrong.status).toBe(400);
+    expect((await wrong.json()).error.code).toBe('WRONG_PASSWORD');
+    expect((await change(OWNER_PASSWORD, 'short12', owner)).status).toBe(400);
+    expect((await t.request('GET', '/auth/me', undefined, owner)).status).toBe(200);
+    await expect(t.login('admin', OWNER_PASSWORD)).resolves.toMatch(/^lt_session=/);
+  });
+
+  it('swaps the password, keeps this session, signs out other devices', async () => {
+    const owner = await t.login('admin', OWNER_PASSWORD);
+    const other = await t.login('admin', OWNER_PASSWORD);
+    expect((await change(OWNER_PASSWORD, 'brand-new-pass', owner)).status).toBe(204);
+    expect((await t.request('GET', '/auth/me', undefined, owner)).status).toBe(200);
+    expect((await t.request('GET', '/auth/me', undefined, other)).status).toBe(401);
+    await expect(t.login('admin', OWNER_PASSWORD)).rejects.toThrow();
+    await expect(t.login('admin', 'brand-new-pass')).resolves.toMatch(/^lt_session=/);
+  });
+
+  it('is owner only', async () => {
+    const staff = await t.login('maria', STAFF_PASSWORD);
+    expect((await change(STAFF_PASSWORD, 'brand-new-pass', staff)).status).toBe(403);
+    expect((await change(OWNER_PASSWORD, 'brand-new-pass')).status).toBe(401);
+  });
+});

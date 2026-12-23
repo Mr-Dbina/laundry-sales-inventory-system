@@ -1,4 +1,4 @@
-// SCR-10 / FLOW-7 (owner only): Services, Soap mapping, Backup. Theme lives in the sidebar.
+// SCR-10 / FLOW-7 (owner only): Services, Soap mapping, Backup, Account. Theme lives in the sidebar.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -14,6 +14,7 @@ import {
   Field,
   Input,
   PageHeader,
+  PasswordInput,
   Select,
   SkeletonRows,
   SubmitButton,
@@ -35,6 +36,7 @@ const TABS = [
   ['services', 'Services'],
   ['soap', 'Soap mapping'],
   ['backup', 'Backup'],
+  ['account', 'Account'],
 ] as const;
 
 const useServices = () =>
@@ -76,6 +78,7 @@ export function SettingsPage() {
         {tab === 'services' && <ServicesTab />}
         {tab === 'soap' && <SoapTab />}
         {tab === 'backup' && <BackupTab />}
+        {tab === 'account' && <AccountTab />}
       </div>
     </>
   );
@@ -392,6 +395,64 @@ function MappingEditor({ target, items }: { target: Target; items: Item[] }) {
           <SubmitButton loading={save.isPending}>Save mapping</SubmitButton>
         </div>
         {!items.length && <p className="text-sm text-muted">Add soaps in Inventory first.</p>}
+      </form>
+    </Card>
+  );
+}
+
+const NO_PASSWORDS = { current: '', next: '', repeat: '' };
+
+function AccountTab() {
+  const [values, setValues] = useState(NO_PASSWORDS);
+  const [errors, setErrors] = useState<Partial<typeof NO_PASSWORDS>>({});
+  const toast = useToast();
+  const save = useMutation({
+    mutationFn: () =>
+      api('POST', '/auth/change-password', {
+        currentPassword: values.current,
+        newPassword: values.next,
+      }),
+    onSuccess: () => {
+      setValues(NO_PASSWORDS);
+      toast('Password changed.');
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const errs: typeof errors = {};
+    if (!values.current) errs.current = 'Current password is required.';
+    if (values.next.length < 8) errs.next = 'Use at least 8 characters.';
+    if (values.repeat !== values.next) errs.repeat = 'The new passwords do not match.';
+    setErrors(errs);
+    if (!Object.keys(errs).length) save.mutate();
+  };
+
+  const field = (key: keyof typeof NO_PASSWORDS, label: string, autoComplete: string) => (
+    <Field label={label} error={errors[key]}>
+      {(a) => (
+        <PasswordInput
+          {...a}
+          autoComplete={autoComplete}
+          maxLength={200}
+          value={values[key]}
+          onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
+        />
+      )}
+    </Field>
+  );
+
+  return (
+    <Card title="Change password">
+      <form onSubmit={submit} noValidate className="flex max-w-sm flex-col gap-4">
+        {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
+        {field('current', 'Current password', 'current-password')}
+        {field('next', 'New password', 'new-password')}
+        {field('repeat', 'Repeat new password', 'new-password')}
+        <p className="text-sm text-muted">
+          Other devices signed in to this account are signed out.
+        </p>
+        <SubmitButton loading={save.isPending}>Change password</SubmitButton>
       </form>
     </Card>
   );

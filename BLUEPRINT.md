@@ -48,7 +48,7 @@ Offline-first laundry shop sales tracker. This file is the brain of the app: pro
 | A20 | Assumption | Data is kept indefinitely; no purge job | 4 | Database grows slowly |
 | A21 | Assumption | Supported browsers: current Chrome and Edge, Safari 16+, Android Chrome | 1, 2 | Older devices may break |
 | A22 | Assumption | Cloudflare Access protects the remote hostname; local use is on the PC itself | 2, 5 | Exposed tunnel without Access is unsafe |
-| A23 | Assumption | Owner account defaults to username "admin", password "12345678", set in .env.example and created by create-owner; owner can reset it from Staff | 2, 4 | Weak default password if never changed |
+| A23 | Assumption | Owner account defaults to username "admin", password "12345678", set in .env.example and created by create-owner; owner changes it in Settings → Account | 2, 4 | Weak default password if never changed |
 
 ### G.3 Glossary
 
@@ -837,6 +837,7 @@ Full table definitions and SQL are in Doc 4.
 | API-1 | POST | /auth/login | No | Public | Log in |
 | API-2 | POST | /auth/logout | Yes | Any | Log out |
 | API-3 | GET | /auth/me | Yes | Any | Current user |
+| API-3b | POST | /auth/change-password | Yes | Owner | Change own password (current + new, 8–200 chars); signs out other devices |
 | API-4 | GET | /users | Yes | Owner | List staff |
 | API-5 | POST | /users | Yes | Owner | Create staff |
 | API-6 | PATCH | /users/:id | Yes | Owner | Edit staff |
@@ -1517,6 +1518,7 @@ System
 | E5 | Backup status | Card | Last success time, size, result | "Last backup" |
 | E6 | Run backup now | Button | Triggers job and shows result | "Back up now" |
 | E7 | Theme | Radio | Dark / Light / System | "Appearance" |
+| E8 | Change password | Form | Account tab: current, new, repeat; wrong current shows an inline error | "Change password" |
 
 **States:** saving; success toast; error with reason; backup failure shown in red.
 

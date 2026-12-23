@@ -144,7 +144,7 @@ test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
 
   await expect(page.getByText('Wash, dry, fold + soap')).toHaveCount(0); // old examples hidden
   await expect(page.getByRole('switch')).toHaveCount(0); // no Active switch on services
-  await expect(page.getByRole('tab')).toHaveText(['Services', 'Soap mapping', 'Backup']);
+  await expect(page.getByRole('tab')).toHaveText(['Services', 'Soap mapping', 'Backup', 'Account']);
 
   await page.getByRole('tab', { name: 'Soap mapping' }).click();
   await pick(page, 'Service or add-on', 'Drop-off: standard wash');
@@ -408,4 +408,32 @@ test('Sidebar theme toggle and inventory delete', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Delete item' }).click();
   await expect(page.getByText('Item deleted.')).toBeVisible();
   await expect(page.getByText('No items yet. Add the soaps you use.')).toBeVisible();
+});
+
+test('Owner changes their password in Settings', async ({ page }) => {
+  const NEW = 'owner-pass-2';
+  const change = async (current: string, next: string, repeat = next) => {
+    await page.getByLabel('Current password', { exact: true }).fill(current);
+    await page.getByLabel('New password', { exact: true }).fill(next);
+    await page.getByLabel('Repeat new password', { exact: true }).fill(repeat);
+    await page.getByRole('button', { name: 'Change password' }).click();
+  };
+  await login(page, OWNER, '/settings?tab=account');
+  await change(OWNER[1], NEW, 'different-1');
+  await expect(page.getByText('The new passwords do not match.')).toBeVisible();
+  await change('wrong-password', NEW);
+  await expect(page.getByText('Current password is incorrect.')).toBeVisible();
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.screenshot({ path: `test-results/screens/account-${width}.png` });
+  }
+  await change(OWNER[1], NEW);
+  await expect(page.getByText('Password changed.')).toBeVisible();
+  await expect(page.getByLabel('Current password', { exact: true })).toHaveValue('');
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await login(page, [OWNER[0], NEW], '/settings?tab=account');
+  await change(NEW, OWNER[1]); // later spec files sign in with the original
+  await expect(page.getByText('Password changed.')).toBeVisible();
 });

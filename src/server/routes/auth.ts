@@ -6,7 +6,7 @@ import type { Orm } from '../db/orm.js';
 import { users } from '../db/schema.js';
 import { AppError } from '../errors.js';
 import type { Logger } from '../logger.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireOwner } from '../middleware/auth.js';
 import { clientIp, type LoginLimiter } from '../middleware/login-limit.js';
 import { parseBody } from '../middleware/validate.js';
 import { hashPassword, verifyPassword } from '../services/password.js';
@@ -19,12 +19,17 @@ import {
   SESSION_TTL_MS,
   toSessionUser,
 } from '../services/sessions.js';
-import { findByUsername } from '../services/users.js';
+import { changePassword, findByUsername } from '../services/users.js';
 import type { AppEnv } from '../types.js';
 
 const loginSchema = z.object({
   username: z.string().trim().min(1).max(40),
   password: z.string().min(1).max(200),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(8).max(200),
 });
 
 // Verified against when the username is unknown, so both paths cost one Argon2 verify (SEC-11).
@@ -91,6 +96,13 @@ export function authRoutes(deps: {
   app.post('/auth/logout', requireAuth, (c) => {
     deleteSession(orm, c.get('sessionId')!);
     deleteCookie(c, SESSION_COOKIE, { path: '/' });
+    return c.body(null, 204);
+  });
+
+  // Owner only: staff passwords are reset by the owner (API-7).
+  app.post('/auth/change-password', requireOwner, async (c) => {
+    const body = await parseBody(c, changePasswordSchema);
+    await changePassword(orm, c.get('user')!.id, body, c.get('sessionId'));
     return c.body(null, 204);
   });
 

@@ -190,7 +190,17 @@ back to `laundry.db`, check out the previous git tag and run deploy again.
 
 ## 8. Moving to the shop PC
 
-Repeat sections 1–2 on the shop PC. Stop the laptop service, copy `C:\LaundryTrack\data\laundry.db` across (or restore
+**First transfer (new shop, no orders yet).** The laptop copy already has the `admin` account and shop name:
+
+1. On the shop PC install Node 24 LTS, PowerShell 7 and NSSM (`winget install NSSM.NSSM`).
+2. With the app stopped on the laptop, copy the whole `C:\LaundryTrack` folder to `C:\LaundryTrack` on the shop PC.
+3. Section 2 there, as Administrator: run `install-service.ps1` (auto-start, nightly backup).
+4. Open `http://localhost:3010` (the `PORT` in `.env`), sign in as `admin` with the default password in `.env.example`,
+   then change it at once in **Settings → Account**. The default is public: do this before anyone else uses the app
+   and before any remote access.
+5. Add the soap items and starting stock in Inventory, then set Settings → Soap mapping.
+
+**Moving a shop that already has orders.** Repeat sections 1–2 on the shop PC. Stop the laptop service, copy `C:\LaundryTrack\data\laundry.db` across (or restore
 from R2), then move the tunnel. Running `cloudflared service install` on the new PC with the same credentials JSON
 reuses the `laundrytrack` tunnel. Uninstall it from the laptop: `cloudflared service uninstall`.
 
