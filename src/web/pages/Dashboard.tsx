@@ -94,15 +94,7 @@ export function DashboardPage({ user }: { user: User }) {
   );
 
   const header = (
-    <div className="mb-6 flex items-center justify-between gap-4">
-      <h1 className="text-[26px] leading-tight font-semibold sm:text-[32px]">Dashboard</h1>
-      {newButton && <div className="hidden sm:block">{newButton}</div>}
-      {newButton && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface p-3 sm:hidden [&_button]:w-full">
-          {newButton}
-        </div>
-      )}
-    </div>
+    <h1 className="mb-6 text-[26px] leading-tight font-semibold sm:text-[32px]">Dashboard</h1>
   );
 
   if (summary.isError)

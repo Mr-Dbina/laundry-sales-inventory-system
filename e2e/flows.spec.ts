@@ -335,6 +335,7 @@ test('FLOW-1 session expiry keeps the drawer input and returns after login', asy
 test('Dashboard, reports and staff render with data', async ({ page }) => {
   await login(page, OWNER, '/dashboard');
   await expect(page.getByText('Sales today')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New order' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Month' }).click();
   await page.getByText('Show as table').click();
   await expect(page.getByRole('table', { name: 'Sales by period' })).toBeVisible();

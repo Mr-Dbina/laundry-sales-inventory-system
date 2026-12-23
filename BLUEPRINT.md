@@ -1358,7 +1358,7 @@ System
 | E7 | Active orders | Card | Counts by Received / Washing / Ready | "In progress" |
 | E8 | Low stock | Card | Item count; owner only; links to Inventory | "Low stock" |
 | E9 | Recent orders | List | 5 newest with status chip | "Recent orders" |
-| E10 | New order | Primary button | Opens SCR-4 | "New order" |
+| E10 | New order | Primary button | Opens SCR-4; only in the empty state (owner, 2026-12-23) | "New order" |
 
 **Data:** API-24, API-25, API-17 (limit 5). **States:** loading skeletons; empty ("No sales yet. Create the first order."); error with retry.
 
@@ -1386,7 +1386,7 @@ System
 
 ### SCR-4: New order
 - **Purpose:** fastest counter entry.
-- **Entry:** New order button on Orders or Dashboard.
+- **Entry:** New order button on Orders (Dashboard: only before the first order).
 - **Exit:** order detail; drawer closes on cancel.
 - **Related:** US-4, FLOW-2, API-18.
 
@@ -3211,7 +3211,7 @@ Show local and remote smoke tests, backup object in R2, restore drill result, up
 | 6 Frontend integration | Done | 2026-12-18 | 2026-12-18 | Playwright 14/14 on temp DB (FLOW-1–7, 360–1440 px, dark/light); added AA tokens --accent-solid/--accent-text (spec dark accent 4.47:1); History built from detail data (no audit endpoint); no "Back up now" API, Backup tab shows status; Login shows cached shop name (settings owner-only); 200% zoom + screen reader not manually verified |
 | 7 Security hardening | Done | 2026-12-18 | 2026-12-18 | Findings closed (tests/security.test.ts): Origin check (host compare, missing Origin allowed for curl), 60 writes/min/user in-memory, Hono secureHeaders + CSP with theme-script hash, 64 KB body limit (413), JSON-only bodies; no CORS headers; npm audit: 0 prod, 4 moderate dev-only (drizzle-kit esbuild); secrets scan clean. Phase 9: confirm tunnel keeps public Host header or Origin check rejects writes |
 | 8 Testing and polish | Done | 2026-12-18 | 2026-12-18 | TEST-1–24 and all 13 Critical/High FAIL-x mapped to passing tests (added TEST-24 restore drill, mocked-fetch R2 client test, last_seen throttle test); `npm run test:all` = Vitest 153 + Playwright 14; services coverage 98.3% stmts / 90.5% branches / 100% funcs / 98.7% lines (`test:coverage`, 90% thresholds, added @vitest/coverage-v8); `npm run perf` 15,000 orders: dashboard summary p95 6.8 ms, year series 17 ms, orders list 3.2 ms, utang 35 ms (NFR-1 PASS); responsive E2E now fails on any console/page error; E2E temp DB leak fixed (Windows hard-kill skipped cleanup); copy table 15/15 matched; Vitest runner flake not reproducible (cold cache, path-case) — mitigation in README |
-| 9 Deployment | In progress | 2026-12-19 | | Pushed to GitHub (origin main). Pricing changed to per load + add-ons (MIG-10/11, A8 resolved, A6 superseded): Vitest 162, Playwright 14. Laptop staging at C:\LaundryTrack: deploy script, migrate 0001–0011, seed, local smoke 4/4, local backup snapshot + restore drill OK; Chromium keeps Secure cookie on http://localhost (COOKIE_SECURE=true usable locally). Pending owner/admin: NSSM service + 02:00 task + power (install-service.ps1), create-owner, Cloudflare Tunnel/Access/domain, R2 keys + first upload, uptime monitor, A9 soap mapping, shop-PC move |
+| 9 Deployment | In progress | 2026-12-19 | | Pushed to GitHub (origin main). Pricing changed to per load + add-ons (MIG-10/11, A8 resolved, A6 superseded): Vitest 162, Playwright 14. Laptop staging at C:\LaundryTrack: deploy script, migrate 0001–0011, seed, local smoke 4/4, local backup snapshot + restore drill OK; Chromium keeps Secure cookie on http://localhost (COOKIE_SECURE=true usable locally). Pending owner/admin: NSSM service + 02:00 task + power (install-service.ps1), create-owner, Cloudflare Tunnel/Access/domain, R2 keys + first upload, uptime monitor, shop-PC move. 2026-12-23: laptop install updated to 0001–0017 on PORT=3010 (YaniMed uses 3000/3001 there; tunnel ingress must use the same port), smoke 4/4, local backup integrity ok; Vitest 178, Playwright 17 |
 
 ---
 
