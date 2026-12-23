@@ -17,7 +17,7 @@ npm run create-owner
 npm run dev
 ```
 
-- App (dev): http://localhost:5173 — API: http://localhost:3000/api/v1/health
+- App (dev): http://localhost:5180 — API: http://localhost:3000/api/v1/health
 - Production: `npm run build`, then `npm start` (serves the app on http://localhost:3000)
 - Deployment (Windows service, Cloudflare Tunnel + Access, backups, restore, monitoring): [docs/runbook.md](docs/runbook.md). Scripts: `scripts/windows/deploy.ps1`, `install-service.ps1` (admin), `smoke.ps1`.
 
@@ -44,5 +44,5 @@ Tests never touch `DATABASE_PATH` and never call R2. First Playwright run: `npx 
 
 - Port 3000 busy: change `PORT` in `.env`.
 - "Invalid or missing environment variable(s): X": set X in `.env`.
-- `COOKIE_SECURE`: `true` behind the tunnel. Chrome/Edge also accept it on `http://localhost:3000` (checked 2026-12-19). It breaks over a plain-HTTP LAN IP, and in dev on port 5173 keep `false`.
+- `COOKIE_SECURE`: `true` behind the tunnel. Chrome/Edge also accept it on `http://localhost:3000` (checked 2026-12-19). It breaks over a plain-HTTP LAN IP, and in dev on port 5180 keep `false`.
 - Vitest "failed to find the runner" (seen once right after adding imports mid-session; not reproducible on a clean or cold-cache run): rerun `npm test`; if it repeats, delete `node_modules/.vite/vitest`.

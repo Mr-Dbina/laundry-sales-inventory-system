@@ -56,6 +56,37 @@ test('FLOW-1 login: error, deep link return, role landing, 403, 404', async ({ p
   await staff.close();
 });
 
+test('sign-in animation: logo flies from the login card to the sidebar', async ({ page }) => {
+  await page.goto('/login');
+  const from = (await page.locator('.app-logo').boundingBox())!;
+  await signIn(page, OWNER);
+  // The browser's own keyframes for the logo hold its start position and size.
+  const start = await page.waitForFunction(() => {
+    const fly = document
+      .getAnimations()
+      .find(
+        (a) => (a.effect as KeyframeEffect).pseudoElement === '::view-transition-group(app-logo)',
+      );
+    return fly && (fly.effect as KeyframeEffect).getKeyframes()[0]!.transform;
+  });
+  expect(await start.jsonValue()).toBe(
+    `matrix(1, 0, 0, 1, ${Math.round(from.x)}, ${Math.round(from.y)})`,
+  );
+  await expect(page.locator('html')).not.toHaveClass(/entering/);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Orders' })
+    .click();
+  await expect(page).toHaveURL(/\/orders$/);
+});
+
+test('sign-in works with reduced motion (no animation)', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await login(page, OWNER);
+  await expect(page.locator('html')).not.toHaveClass(/entering/);
+});
+
 test('FLOW-6 restock: add item, invalid quantity, restock, low badge', async ({ page }) => {
   await login(page, OWNER, '/inventory');
   await expect(page.getByText('No items yet. Add the soaps you use.')).toBeVisible();

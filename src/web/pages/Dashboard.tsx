@@ -59,7 +59,7 @@ function Kpi({
       {extra}
     </>
   );
-  const cls = 'block min-w-0 rounded-lg border border-border bg-surface p-4';
+  const cls = 'kpi block min-w-0 rounded-lg border border-border bg-surface p-4';
   return to ? (
     <Link to={to} className={cx(cls, 'hover:bg-surface-2')}>
       {body}

@@ -64,6 +64,77 @@ dialog {
   color: var(--text);
 }
 
+/* Sign-in animation (lib/enter.ts sets .entering): logo flies from the login card to its place,
+   the login fades, the sidebar slides in, then the dashboard cards rise one after another. */
+.entering .app-logo {
+  view-transition-name: app-logo;
+}
+.entering .app-sidebar {
+  view-transition-name: app-sidebar;
+}
+.entering::view-transition-group(app-logo) {
+  z-index: 1; /* above the sidebar, which is captured later */
+  animation-duration: 700ms;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.2, 1);
+}
+.entering::view-transition-old(root) {
+  animation: 200ms ease-out both enter-fade-out;
+}
+.entering::view-transition-new(root) {
+  animation: 300ms ease-out 150ms both enter-fade;
+}
+.entering::view-transition-new(app-sidebar) {
+  animation: 450ms ease-out 200ms both enter-slide;
+}
+/* backwards, not both: a transform kept after the end would trap fixed children. */
+.entering #main :is(.kpi, section) {
+  animation: enter-rise 500ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--enter-delay, 700ms) backwards;
+}
+.entering #main .kpi:nth-child(1) {
+  --enter-delay: 400ms;
+}
+.entering #main .kpi:nth-child(2) {
+  --enter-delay: 470ms;
+}
+.entering #main .kpi:nth-child(3) {
+  --enter-delay: 540ms;
+}
+.entering #main .kpi:nth-child(4) {
+  --enter-delay: 610ms;
+}
+.entering #main .grid > section {
+  --enter-delay: 850ms;
+}
+.entering #main .grid > section:nth-child(2) {
+  --enter-delay: 920ms;
+}
+.entering #main .grid > section:nth-child(3) {
+  --enter-delay: 990ms;
+}
+
+@keyframes enter-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes enter-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes enter-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+@keyframes enter-rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

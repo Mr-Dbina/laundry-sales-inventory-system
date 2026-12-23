@@ -1004,7 +1004,7 @@ N/A: no uploads in v1. Logo is a text name only.
 
 | Environment | Purpose | URL | Data |
 |---|---|---|---|
-| Local dev | Development | `http://localhost:5173` (Vite) + API 3000 | Fake seed |
+| Local dev | Development | `http://localhost:5180` (Vite) + API 3000 | Fake seed |
 | Test | Automated | in-memory/temp file | Fixtures |
 | Production | Shop | `http://localhost:3000` on PC; `https://laundry.<domain>` remote | Real |
 
@@ -1717,6 +1717,7 @@ Brand tokens (`--gold`, `--ink`, `--navy`, `--blue`) are shared.
 - **Icons:** Lucide outline, 20 px, 1.5 px stroke, always paired with a label in navigation
 - **Imagery:** none in v1
 - **Motion:** 150–200 ms hover and small transitions; 250 ms drawers; ease-out; opacity and transform only; respect `prefers-reduced-motion`
+- **Sign-in:** the login logo flies to the sidebar (top bar on mobile) in 700 ms, the sidebar slides in, dashboard cards rise in sequence (about 1.5 s total). Skipped with `prefers-reduced-motion`
 
 ---
 

@@ -184,7 +184,7 @@ export function Layout({ user }: { user: User }) {
       </a>
 
       {/* Tablet icon rail + desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-16 border-r border-border bg-surface sm:block lg:w-60">
+      <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden w-16 border-r border-border bg-surface sm:block lg:w-60">
         <SidebarBody user={user} wide={desktop} />
       </aside>
 

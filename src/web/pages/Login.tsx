@@ -4,7 +4,8 @@ import { useState, type FormEvent } from 'react';
 import { useLocation, type Location } from 'react-router-dom';
 import { Alert, Field, Input, Logo, PasswordInput, SubmitButton } from '../components/ui';
 import { api, errorMessage, qk, type User } from '../lib/api';
-import { cachedShopName } from '../lib/auth';
+import { cachedShopName, homePath } from '../lib/auth';
+import { enterApp } from '../lib/enter';
 
 export type LoginState = { from?: Location; expired?: boolean } | null;
 
@@ -19,7 +20,14 @@ export function LoginPage() {
     mutationFn: () =>
       api<{ user: User }>('POST', '/auth/login', { username: username.trim(), password }),
     // The /login route then redirects to the remembered page (App.tsx returnPath).
-    onSuccess: ({ user }) => qc.setQueryData(qk.me, user),
+    // Animate only the landing on the home page: someone sent back to a page or a half-typed order
+    // is about to click, and clicks are lost while the logo flies.
+    onSuccess: ({ user }) => {
+      const commit = () => void qc.setQueryData(qk.me, user);
+      const to = state?.from ? state.from.pathname + state.from.search : '/';
+      if (['/', '/login', homePath(user)].includes(to)) enterApp(commit);
+      else commit();
+    },
   });
 
   const submit = (e: FormEvent) => {

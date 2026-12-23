@@ -782,7 +782,7 @@ export const Logo = ({ className }: { className?: string }) => (
   <span
     aria-hidden
     className={cx(
-      'relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-navy text-[15px] font-extrabold text-gold after:absolute after:-inset-x-1 after:-bottom-[5px] after:h-[11px] after:rounded-[50%] after:bg-blue',
+      'app-logo relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-navy text-[15px] font-extrabold text-gold after:absolute after:-inset-x-1 after:-bottom-[5px] after:h-[11px] after:rounded-[50%] after:bg-blue',
       className,
     )}
   >
