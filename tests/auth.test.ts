@@ -154,12 +154,10 @@ describe('TEST-2 wrong password and lockout', () => {
 
 describe('TEST-3 deactivated user', () => {
   it('kills the existing session and blocks new logins', async () => {
-    const owner = await t.login('admin', OWNER_PASSWORD);
     const staff = await t.login('maria', STAFF_PASSWORD);
     expect((await t.request('GET', '/auth/me', undefined, staff)).status).toBe(200);
 
-    const res = await t.request('PATCH', '/users/2', { isActive: false }, owner);
-    expect(res.status).toBe(200);
+    t.db.prepare(`UPDATE users SET is_active = 0 WHERE id = 2`).run();
     expect((await t.request('GET', '/auth/me', undefined, staff)).status).toBe(401);
 
     const again = await t.request('POST', '/auth/login', {
@@ -169,64 +167,25 @@ describe('TEST-3 deactivated user', () => {
     expect(again.status).toBe(403);
     expect((await again.json()).error.code).toBe('ACCOUNT_DISABLED');
   });
-
-  it('blocks deactivating the last owner', async () => {
-    const owner = await t.login('admin', OWNER_PASSWORD);
-    const res = await t.request('PATCH', '/users/1', { isActive: false }, owner);
-    expect(res.status).toBe(409);
-    expect((await res.json()).error.code).toBe('LAST_OWNER');
-    expect((await t.request('GET', '/auth/me', undefined, owner)).status).toBe(200);
-  });
-});
-
-describe('staff removal (soft delete)', () => {
-  it('signs out, hides, frees the username, keeps history; owner is protected', async () => {
-    const owner = await t.login('admin', OWNER_PASSWORD);
-    const staff = await t.login('maria', STAFF_PASSWORD);
-    const res = await t.request('DELETE', '/users/2', undefined, owner);
-    expect(res.status).toBe(200);
-    expect((await t.request('GET', '/auth/me', undefined, staff)).status).toBe(401);
-    const list = (await (await t.request('GET', '/users', undefined, owner)).json()).data;
-    expect(list.map((u: { id: number }) => u.id)).toEqual([1]);
-    expect(
-      (await t.request('POST', '/auth/login', { username: 'maria', password: STAFF_PASSWORD }))
-        .status,
-    ).toBe(401);
-    expect(t.db.prepare(`SELECT username, is_active AS a FROM users WHERE id = 2`).get()).toEqual({
-      username: 'maria#2',
-      a: 0,
-    });
-    // Gone for every other user route; the username can be reused.
-    expect((await t.request('DELETE', '/users/2', undefined, owner)).status).toBe(404);
-    expect((await t.request('PATCH', '/users/2', { isActive: true }, owner)).status).toBe(404);
-    expect(
-      (await t.request('POST', '/users', { username: 'maria', displayName: 'Maria' }, owner))
-        .status,
-    ).toBe(201);
-
-    const own = await t.request('DELETE', '/users/1', undefined, owner);
-    expect(own.status).toBe(409);
-    expect((await own.json()).error.code).toBe('OWNER_PROTECTED');
-  });
 });
 
 describe('TEST-4 role and permission enforcement', () => {
-  it('rejects staff and anonymous requests on owner routes', async () => {
-    const staff = await t.login('maria', STAFF_PASSWORD);
-    for (const [method, path, body] of [
-      ['GET', '/users', undefined],
-      ['POST', '/users', { username: 'joe', displayName: 'Joe' }],
-      ['PATCH', '/users/2', { displayName: 'X' }],
-      ['POST', '/users/1/reset-password', undefined],
-      ['DELETE', '/users/2', undefined],
-    ] as const) {
-      expect((await t.request(method, path, body, staff)).status, `${method} ${path}`).toBe(403);
-      expect((await t.request(method, path, body)).status, `anon ${method} ${path}`).toBe(401);
-    }
+  it('has no staff management API', async () => {
+    const owner = await t.login('admin', OWNER_PASSWORD);
+    for (const [method, path] of [
+      ['GET', '/users'],
+      ['POST', '/users'],
+      ['PATCH', '/users/2'],
+      ['DELETE', '/users/2'],
+      ['POST', '/users/2/reset-password'],
+    ] as const)
+      expect(
+        (await t.request(method, path, method === 'GET' ? undefined : {}, owner)).status,
+        `${method} ${path}`,
+      ).toBe(404);
   });
 
   it('staff see their default permissions; permission changes apply on the next request', async () => {
-    const owner = await t.login('admin', OWNER_PASSWORD);
     const staff = await t.login('maria', STAFF_PASSWORD);
     const perms = async () =>
       (await (await t.request('GET', '/auth/me', undefined, staff)).json()).data.user.permissions;
@@ -238,75 +197,9 @@ describe('TEST-4 role and permission enforcement', () => {
       'inventory.manage': false,
       'analytics.view': false,
     });
-    await t.request('PATCH', '/users/2', { permissions: { 'analytics.view': true } }, owner);
+    t.setPermissions({ 'analytics.view': true });
     expect((await perms())['analytics.view']).toBe(true);
     expect((await perms())['orders.create']).toBe(true);
-  });
-});
-
-describe('owner user management (API-4 to API-7)', () => {
-  it('creates staff with a one-time password that works, stored hashed', async () => {
-    const owner = await t.login('admin', OWNER_PASSWORD);
-    const res = await t.request('POST', '/users', { username: 'Joe', displayName: 'Joe' }, owner);
-    expect(res.status).toBe(201);
-    const { data } = await res.json();
-    expect(data.temporaryPassword).toMatch(/^[A-Za-z2-9]{16}$/);
-    expect(data.user).toMatchObject({ username: 'Joe', role: 'staff', isActive: true });
-    expect(data.user.permissions['inventory.manage']).toBe(false);
-
-    const stored = t.db
-      .prepare(`SELECT password_hash FROM users WHERE id = ?`)
-      .get(data.user.id) as {
-      password_hash: string;
-    };
-    expect(stored.password_hash).toMatch(/^\$argon2id\$/);
-    expect(stored.password_hash).not.toContain(data.temporaryPassword);
-    await expect(t.login('joe', data.temporaryPassword)).resolves.toMatch(/^lt_session=/);
-
-    const list = await (await t.request('GET', '/users', undefined, owner)).json();
-    expect(list.data).toHaveLength(3);
-    expect(JSON.stringify(list)).not.toMatch(/argon2|password_hash|passwordHash/);
-
-    const audit = t.db.prepare(`SELECT action, entity_id FROM audit_log`).all();
-    expect(audit).toEqual([{ action: 'user.created', entity_id: data.user.id }]);
-  });
-
-  it('rejects a duplicate username in another case, bad input, and owner role', async () => {
-    const owner = await t.login('admin', OWNER_PASSWORD);
-    const dup = await t.request('POST', '/users', { username: 'MARIA', displayName: 'M' }, owner);
-    expect(dup.status).toBe(409);
-    expect((await dup.json()).error.code).toBe('USERNAME_TAKEN');
-    const bad = [
-      { username: 'ab', displayName: 'Too short' },
-      { username: 'has space', displayName: 'X' },
-      { username: 'boss', displayName: 'Boss', role: 'owner' },
-      { username: 'joe', displayName: 'Joe', permissions: { 'orders.delete': true } },
-    ];
-    for (const body of bad)
-      expect((await t.request('POST', '/users', body, owner)).status, JSON.stringify(body)).toBe(
-        400,
-      );
-    expect((await t.request('PATCH', '/users/99', { displayName: 'X' }, owner)).status).toBe(404);
-    expect((await t.request('PATCH', '/users/2', {}, owner)).status).toBe(400);
-  });
-
-  it('reset-password signs the user out and the new password works', async () => {
-    const owner = await t.login('admin', OWNER_PASSWORD);
-    const staff = await t.login('maria', STAFF_PASSWORD);
-    const res = await t.request('POST', '/users/2/reset-password', undefined, owner);
-    expect(res.status).toBe(200);
-    const { temporaryPassword } = (await res.json()).data;
-    expect((await t.request('GET', '/auth/me', undefined, staff)).status).toBe(401);
-    await expect(t.login('maria', STAFF_PASSWORD)).rejects.toThrow();
-    await expect(t.login('maria', temporaryPassword)).resolves.toMatch(/^lt_session=/);
-  });
-
-  it('resetting your own password keeps your current session', async () => {
-    const owner = await t.login('admin', OWNER_PASSWORD);
-    const other = await t.login('admin', OWNER_PASSWORD);
-    expect((await t.request('POST', '/users/1/reset-password', undefined, owner)).status).toBe(200);
-    expect((await t.request('GET', '/auth/me', undefined, owner)).status).toBe(200);
-    expect((await t.request('GET', '/auth/me', undefined, other)).status).toBe(401);
   });
 });
 

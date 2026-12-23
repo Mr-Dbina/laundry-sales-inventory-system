@@ -15,8 +15,8 @@ import {
   SkeletonRows,
   cx,
 } from '../components/ui';
-import { api, errorMessage, qk, qs, type OrderSummary } from '../lib/api';
-import { manilaToday, orderNo, peso } from '../lib/format';
+import { api, errorMessage, qk, qs, type OrderSummary, type SalesRow } from '../lib/api';
+import { manilaToday, orderNo, peso, presets } from '../lib/format';
 
 const TABS = [
   ['sales', 'Sales by service'],
@@ -25,23 +25,7 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
-type SalesRow = { serviceName: string; orders: number; salesCentavos: number };
 type Payments = { cashCentavos: number; gcashCentavos: number; totalCentavos: number };
-
-/** Monday-start week, month and year ranges in Manila dates. */
-function presets() {
-  const today = manilaToday();
-  const d = new Date(`${today}T00:00:00Z`);
-  const monday = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-  return [
-    ['Today', today, today],
-    ['This week', monday, today],
-    ['This month', `${today.slice(0, 8)}01`, today],
-    ['This year', `${today.slice(0, 5)}01-01`, today],
-  ] as const;
-}
 
 // Same rules as the server CSV: quote every cell, neutralize = + - @ (formula injection).
 function downloadCsv(name: string, rows: (string | number)[][]) {

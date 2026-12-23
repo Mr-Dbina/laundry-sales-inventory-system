@@ -126,10 +126,6 @@ describe('TRD 3.2 write rate limit: 60 per minute per user', () => {
 
 describe('SEC-8 access control', () => {
   const OWNER_ONLY: [string, string, unknown?][] = [
-    ['GET', '/users'],
-    ['POST', '/users', { username: 'eve', displayName: 'Eve' }],
-    ['PATCH', '/users/1', { isActive: false }],
-    ['POST', '/users/1/reset-password'],
     ['GET', '/settings'],
     ['PATCH', '/settings', { 'shop.name': 'X' }],
     ['POST', '/services', { name: 'X', pricePerLoadCentavos: 100 }],
@@ -182,9 +178,6 @@ describe('SEC-8 access control', () => {
     t = await setupApp();
     const owner = await t.login('admin', OWNER_PASSWORD);
     expect((await t.request('GET', '/orders/999999', undefined, owner)).status).toBe(404);
-    expect((await t.request('PATCH', '/users/999999', { isActive: false }, owner)).status).toBe(
-      404,
-    );
     for (const id of ['abc', '-1', '0', '1.5', '1;DROP TABLE orders'])
       expect(
         (await t.request('GET', `/orders/${encodeURIComponent(id)}`, undefined, owner)).status,
@@ -231,9 +224,6 @@ describe('SEC-2 / SEC-11 sessions and login', () => {
   it('username case and whitespace tricks map to the same account', async () => {
     t = await setupApp();
     for (const u of ['ADMIN', ' Admin ', 'aDmIn']) await t.login(u, OWNER_PASSWORD);
-    const owner = await t.login('admin', OWNER_PASSWORD);
-    const dup = await t.request('POST', '/users', { username: 'MARIA', displayName: 'X' }, owner);
-    expect(dup.status).toBe(409);
     const wrong = await t.request('POST', '/auth/login', { username: 'ADMIN', password: 'nope' });
     const unknown = await t.request('POST', '/auth/login', { username: 'ADM1N', password: 'nope' });
     expect(wrong.status).toBe(401);
@@ -252,12 +242,11 @@ describe('SEC-9 sensitive data', () => {
     const sessionHash = (t.db.prepare('SELECT id FROM sessions').get() as { id: string }).id;
     const bodies = [
       await (await t.request('GET', '/auth/me', undefined, owner)).text(),
-      await (await t.request('GET', '/users', undefined, owner)).text(),
+      await (
+        await t.request('POST', '/auth/login', { username: 'admin', password: OWNER_PASSWORD })
+      ).text(),
     ];
-    const created = await (
-      await t.request('POST', '/users', { username: 'joy', displayName: 'Joy' }, owner)
-    ).text();
-    for (const text of [...bodies, created]) {
+    for (const text of bodies) {
       expect(text).not.toMatch(/password_?hash|\$argon2/i);
       expect(text).not.toContain(sessionHash);
     }

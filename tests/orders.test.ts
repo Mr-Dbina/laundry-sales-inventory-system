@@ -202,7 +202,7 @@ describe('POST /orders (API-18)', () => {
   });
 
   it('requires orders.create', async () => {
-    await t.request('PATCH', '/users/2', { permissions: { 'orders.create': false } }, owner);
+    t.setPermissions({ 'orders.create': false });
     expect((await create()).res.status).toBe(403);
     expect((await t.request('POST', '/orders', newOrder())).status).toBe(401);
   });
@@ -325,7 +325,7 @@ describe('PATCH /orders/:id/status (API-20)', () => {
 
   it('requires orders.update_status', async () => {
     await create();
-    await t.request('PATCH', '/users/2', { permissions: { 'orders.update_status': false } }, owner);
+    t.setPermissions({ 'orders.update_status': false });
     expect(
       (await t.request('PATCH', '/orders/1/status', { status: 'claimed' }, staff)).status,
     ).toBe(403);
@@ -404,7 +404,7 @@ describe('POST /orders/:id/payments (API-23)', () => {
       (await t.request('POST', '/orders/99/payments', { amountCentavos: 1, method: 'cash' }, staff))
         .status,
     ).toBe(404);
-    await t.request('PATCH', '/users/2', { permissions: { 'payments.record': false } }, owner);
+    t.setPermissions({ 'payments.record': false });
     expect((await pay({ amountCentavos: 100 })).status).toBe(403);
   });
 });

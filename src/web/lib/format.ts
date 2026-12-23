@@ -77,4 +77,19 @@ export function manilaToday(offsetDays = 0): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Monday-start week, month and year ranges in Manila dates. */
+export function presets() {
+  const today = manilaToday();
+  const d = new Date(`${today}T00:00:00Z`);
+  const monday = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  return [
+    ['Today', today, today],
+    ['This week', monday, today],
+    ['This month', `${today.slice(0, 8)}01`, today],
+    ['This year', `${today.slice(0, 5)}01-01`, today],
+  ] as const;
+}
+
 export const orderNo = (id: number) => `#${String(id).padStart(5, '0')}`;

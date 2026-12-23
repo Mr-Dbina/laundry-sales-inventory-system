@@ -1,5 +1,5 @@
 // CMP-3 / Doc 3 Part B §8: 240 px sidebar ≥ 1024, 64 px icon rail 640–1023, drawer < 640.
-// Max 6 items, gated by permission/role.
+// Max 5 items, gated by permission/role.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Boxes,
@@ -11,7 +11,6 @@ import {
   ReceiptText,
   Settings as SettingsIcon,
   Sun,
-  Users,
   WifiOff,
   type LucideIcon,
 } from 'lucide-react';
@@ -31,7 +30,6 @@ const NAV: NavItem[] = [
   { to: '/orders', label: 'Orders', icon: ReceiptText },
   { to: '/inventory', label: 'Inventory', icon: Boxes, perm: 'inventory.view' },
   { to: '/reports', label: 'Reports', icon: ChartLine, perm: 'analytics.view' },
-  { to: '/staff', label: 'Staff', icon: Users, owner: true },
   { to: '/settings', label: 'Settings', icon: SettingsIcon, owner: true },
 ];
 
@@ -137,10 +135,31 @@ function SidebarBody({
           onClick={theme.toggle}
           title={themeTitle}
           aria-label={themeTitle}
-          className={cx(row, !wide && 'justify-center px-0')}
+          className={
+            wide
+              ? 'relative mx-3 my-1 h-11 w-36 rounded-full border border-border bg-bg text-muted'
+              : cx(row, 'justify-center px-0')
+          }
         >
-          <ThemeIcon aria-hidden className="size-5 shrink-0" strokeWidth={1.5} />
-          <span className={cx(!wide && 'sr-only')}>{themeLabel}</span>
+          <span
+            className={cx(
+              wide &&
+                'absolute inset-y-0 left-0 grid w-11 place-items-center rounded-full border border-border bg-surface-2 shadow-md transition-transform duration-200',
+              wide && dark && 'translate-x-[98px]',
+            )}
+          >
+            <ThemeIcon aria-hidden className="size-5" strokeWidth={1.5} />
+          </span>
+          <span
+            className={cx(
+              wide
+                ? 'absolute inset-y-0 flex items-center text-xs leading-tight font-bold uppercase'
+                : 'sr-only',
+              wide && (dark ? 'left-4' : 'right-4'),
+            )}
+          >
+            {themeLabel}
+          </span>
         </button>
         <button
           type="button"

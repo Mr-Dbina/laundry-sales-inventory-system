@@ -14,7 +14,6 @@ import { OrderDetailPage } from './pages/OrderDetail';
 import { OrdersPage } from './pages/Orders';
 import { ReportsPage } from './pages/Reports';
 import { SettingsPage } from './pages/Settings';
-import { StaffPage } from './pages/Staff';
 
 // Recharts is only needed on the Dashboard; keep it out of the first load.
 const DashboardPage = lazy(() =>
@@ -125,14 +124,6 @@ function AppRoutes() {
           element={
             <Guard user={user} perm="analytics.view">
               <ReportsPage />
-            </Guard>
-          }
-        />
-        <Route
-          path="staff"
-          element={
-            <Guard user={user} owner>
-              <StaffPage />
             </Guard>
           }
         />

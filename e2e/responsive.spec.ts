@@ -10,7 +10,6 @@ const PAGES = [
   '/orders/1',
   '/inventory',
   '/reports',
-  '/staff',
   '/settings',
   '/nope',
 ];

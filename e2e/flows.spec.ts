@@ -47,7 +47,7 @@ test('FLOW-1 login: error, deep link return, role landing, 403, 404', async ({ p
     'Orders',
     'Inventory',
   ]);
-  await staff.goto('/staff');
+  await staff.goto('/settings');
   await expect(
     staff.getByRole('heading', { name: "You don't have access to this page." }),
   ).toBeVisible();
@@ -132,6 +132,9 @@ test('FLOW-6 restock: add item, invalid quantity, restock, low badge', async ({ 
 test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
   await login(page, OWNER, '/settings');
   const price = page.getByLabel('Price per load for Drop-off: superwash');
+  await price.fill('');
+  await price.pressSequentially('a2-3e5.5x09');
+  await expect(price).toHaveValue('235.50'); // digits and one point, 2 decimals
   await price.fill('240');
   await page.getByRole('button', { name: 'Save price for Drop-off: superwash' }).click();
   await expect(page.getByText('Saved.')).toBeVisible();
@@ -290,7 +293,7 @@ test('FLOW-4 claim an order; claimed hides actions; stale status shows 409', asy
 }) => {
   await login(page, STAFF, '/orders/1');
   await expect(page.getByRole('list', { name: 'Order status' }).getByRole('listitem')).toHaveText([
-    /Unclaimed/,
+    /Received/,
     /Claimed/,
   ]);
   await expect(page.getByRole('button', { name: /^Mark / })).toHaveText(['Mark Claimed']);
@@ -335,7 +338,7 @@ test('FLOW-1 session expiry keeps the drawer input and returns after login', asy
   ).toHaveValue('Kept Name');
 });
 
-test('Dashboard, reports and staff render with data', async ({ page }) => {
+test('Dashboard and reports render with data', async ({ page }) => {
   await login(page, OWNER, '/dashboard');
   await expect(page.getByText('Sales today')).toBeVisible();
   await expect(page.getByRole('button', { name: 'New order' })).toHaveCount(0);
@@ -343,20 +346,37 @@ test('Dashboard, reports and staff render with data', async ({ page }) => {
   await page.getByText('Show as table').click();
   await expect(page.getByRole('table', { name: 'Sales by period' })).toBeVisible();
 
-  await expect(page.getByText('Not paid', { exact: true })).toBeVisible();
+  // Two services ordered once each today.
+  const category = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Sales by Category' }) });
+  await expect(category.getByRole('listitem')).toHaveText([/1 order50%/, /1 order50%/]);
+  await pick(page, 'Category date range', 'Today');
+  await expect(category.getByRole('listitem')).toHaveCount(2);
+  await expect(page.locator('.kpi').filter({ hasText: 'Customers today' })).toContainText('2');
 
   // Order 1 is partly paid, so it is listed as unpaid with its balance.
-  const pay = page
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: 'Payments', exact: true }) });
-  await expect(pay.getByRole('tab', { name: /^Unpaid/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(pay.getByRole('link', { name: /#00001/ })).toContainText(
-    /Drop-off: standard wash.*₱140\.00/,
-  );
-  await pay.getByRole('tab', { name: /^Paid/ }).click();
-  await expect(pay.getByRole('link', { name: /#00001/ })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Recent orders' }).click();
-  await expect(page).toHaveURL(/\/orders$/);
+  const card = (name: string) =>
+    page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  const pay = card('Customer Payments');
+  await expect(pay.getByRole('tab', { name: 'Unpaid' })).toHaveAttribute('aria-selected', 'true');
+  await expect(pay.getByRole('link', { name: /#00001/ })).toContainText('₱140.00 · Partial');
+  await pay.getByRole('tab', { name: 'Paid', exact: true }).click();
+  await expect(pay.getByText('No paid orders.')).toBeVisible();
+  await pay.getByRole('tab', { name: 'Unpaid' }).click();
+  await pay.getByRole('link', { name: 'View all unpaid (2)' }).click();
+  await expect(page.getByRole('row', { name: /Maria Santos/ })).toContainText('₱140.00');
+
+  // Order 1 was claimed, order 2 was not.
+  await page.goto('/dashboard');
+  const recent = card('Recent orders');
+  await expect(recent.getByRole('link', { name: /#0000/ })).toHaveText([/#00002.*Unclaimed/]);
+  await recent.getByRole('tab', { name: 'Claimed', exact: true }).click();
+  await expect(recent.getByRole('link', { name: /#0000/ })).toHaveText([/#00001.*Claimed/]);
+  await recent.getByRole('link', { name: 'View all claimed (1)' }).click();
+  await expect(page).toHaveURL(/\/orders\?status=claimed$/);
+  await expect(page.getByRole('row', { name: /#00001/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /#00002/ })).toHaveCount(0);
 
   await page.goto('/reports');
   await pick(page, 'Date range', 'This year');
@@ -382,23 +402,10 @@ test('Dashboard, reports and staff render with data', async ({ page }) => {
   await expect(page.getByRole('row', { name: /Maria Santos/ })).toContainText('₱140.00');
   await expect(page.getByRole('columnheader', { name: 'Age' })).toHaveCount(0);
 
+  // Staff management is gone, also for the owner.
+  await expect(page.getByRole('link', { name: 'Staff' })).toHaveCount(0);
   await page.goto('/staff');
-  await page.getByRole('button', { name: 'Add staff' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'Add staff' });
-  await dialog.getByLabel('Username').fill('jose');
-  await dialog.getByLabel('Display name').fill('Jose');
-  await dialog.getByRole('button', { name: 'Add staff' }).click();
-  await expect(page.getByTestId('temp-password')).toHaveText(/^[A-Za-z0-9]{16}$/);
-  await page.getByRole('button', { name: 'Done' }).click();
-
-  await expect(page.getByRole('button', { name: /^Remove Owner/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Remove Jose' }).click();
-  await page
-    .getByRole('dialog', { name: 'Remove Jose?' })
-    .getByRole('button', { name: 'Remove staff' })
-    .click();
-  await expect(page.getByText('Staff removed.')).toBeVisible();
-  await expect(page.getByRole('row', { name: /Jose/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Page not found.' })).toBeVisible();
 });
 
 test('Sidebar theme toggle and inventory delete', async ({ page }) => {

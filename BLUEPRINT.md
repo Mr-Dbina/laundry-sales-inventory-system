@@ -36,6 +36,7 @@ Offline-first laundry shop sales tracker. This file is the brain of the app: pro
 | A25 | Resolved (2026-12-19) | Owner UI fixes: the custom Select shows its label above the box like other fields; Orders has no From/To date filter (Reports keeps its range); New order has no Note field (API still accepts `note`); Settings > Services has no Active switch. Both Drop-off services had been switched off with that switch and vanished from New order; MIG-15 turns the 7 shop services back on and re-converts soaps re-created in litres to pcs (10 L = 1 pc) | 1, 2, 4 | — |
 | A26 | Resolved (2026-12-19) | Owner order simplification: Weight (kg) is gone from New order, Edit order, Order detail, Orders, Reports and the orders CSV; the API no longer takes or returns `weightG`, and the server stores `weight_g` = loads × 8 kg (capped at 200 kg by its CHECK). Adjust price Reason is optional (blank saves "No reason given"). Reports > Not paid has no Age column (table or CSV). One Dryer extension (₱25) replaces the self-service and drop-off rows, plus a Wash extension (₱25); neither deducts stock (MIG-17 deactivates the old rows). Drop-off services (`includes_soap`) hide and reject the Liquid detergent and Fabcon add-ons; switching service clears hidden add-on quantities | 1, 2, 3, 4 | — |
 | A27 | Resolved (2026-12-23) | Owner: orders have two statuses, Unclaimed and Claimed. Unclaimed is stored as `received`; MIG-18 (0018) moves washing/ready orders to it, and the CHECK still lists the unused codes. The dashboard "In progress" card is replaced by "Payments" (Unpaid / Paid tabs; partly paid counts as unpaid). The order detail History panel and the API's `movements` field are removed; stock movements and the audit log are still recorded | 1, 2, 3, 4 | — |
+| A28 | Resolved (2026-12-23) | Owner: supersedes A27 wording. The stored `received` status is shown as "Received" (order detail, Orders, CSV); the dashboard switch calls it Unclaimed. The Staff page, the `/users` API and staff account management are removed; roles and permission checks stay in the server. The dashboard shows customers today (distinct names) and orders per service, and no longer shows cash collected or total utang (both are in Reports) | 1, 2, 3 | Staff accounts would again need a screen and API to manage them |
 | A10 | Assumption | Staff permission keys: create order, update status, record payment, view inventory, manage inventory, view analytics. Defaults: first four on, last two off | 1, 2, 4 | Access too wide or too narrow; owner can toggle |
 | A11 | Constraint | Sale date = order creation date; cash collected = payment date; they are reported separately | 1, 2, 4 | Mixing them would distort the graph |
 | A12 | Constraint | No cancellation, void, or refund. Owner-only price adjustments and owner-only edits of unpaid orders | 1, 2, 4 | Money corrections need another mechanism |
@@ -97,9 +98,9 @@ LaundryTrack is a sales tracker for one laundry shop. Staff create an order at t
 ### 1.4 Scope
 
 **In scope (v1):**
-- Login for owner and staff; owner-managed accounts and permissions
+- Login; roles and permissions checked on the server (staff account management removed, A28)
 - Create order: name (required), phone (optional), service, weight, auto price, min 7 kg
-- Order lifecycle: Unclaimed, Claimed
+- Order lifecycle: Received, Claimed
 - Payments: Cash, GCash, partial; balance and utang
 - Owner-only adjustments (negative or positive) with reason
 - Owner-only edit of service or weight on unpaid orders, logged
@@ -186,7 +187,7 @@ Give the shop one offline-capable record of every sale, payment, and stock movem
   - [ ] Given 5 failed attempts from one device within 1 minute, then login is blocked for 60 seconds.
 - **Edge cases:** empty fields; spaces around username; deactivated account; expired session.
 
-**US-2 (P0):** As the owner, I want to create staff accounts, set permissions, reset passwords, and deactivate accounts.
+**US-2 (removed 2026-12-23, A28):** As the owner, I want to create staff accounts, set permissions, reset passwords, and deactivate accounts.
 - **Acceptance criteria:**
   - [ ] Given a new staff account, when created, then a one-time password is shown once and stored hashed.
   - [ ] Given the permission toggles, when changed, then the staff's next request reflects the change.
@@ -215,7 +216,7 @@ Give the shop one offline-capable record of every sale, payment, and stock movem
 
 **US-6 (P0):** As staff, I want to mark an order Claimed when the customer picks it up.
 - **Acceptance criteria:**
-  - [ ] Given an Unclaimed order, when I tap Mark Claimed, then status and updated time change and an audit row is written.
+  - [ ] Given a Received order, when I tap Mark Claimed, then status and updated time change and an audit row is written.
   - [ ] Given Claimed, then no further status change is offered.
 - **Edge cases:** double tap; stale page with an old status; claimed with unpaid balance (allowed).
 
@@ -276,7 +277,7 @@ Give the shop one offline-capable record of every sale, payment, and stock movem
   - [ ] Given a service deactivated, then it is hidden from New Order but old orders still display it.
 - **Edge cases:** rate 0 or negative; duplicate names; deactivating a service with active orders.
 
-**US-16 (P0):** As the owner, I want a dashboard with sales, orders, cash collected, utang, active orders, low stock, and a Week / Month / Year line graph.
+**US-16 (P0):** As the owner, I want a dashboard with sales, orders, customers today, orders per service, unpaid and unclaimed orders, low stock, and a Week / Month / Year line graph.
 - **Acceptance criteria:**
   - [ ] Given the Week tab, then 7 points Mon to Sun with sales totals and order counts.
   - [ ] Given the Month tab, then 5 buckets W1 (1–7), W2 (8–14), W3 (15–21), W4 (22–28), W5 (29–end).
@@ -309,12 +310,12 @@ Give the shop one offline-capable record of every sale, payment, and stock movem
 | ID | Requirement | Priority | Related stories |
 |---|---|---|---|
 | FR-1 | The system shall authenticate users with username and password and maintain a server-side session | P0 | US-1, US-3 |
-| FR-2 | The system shall let the owner create, deactivate, reset, and permission staff accounts | P0 | US-2 |
+| FR-2 | Removed (A28). The system shall let the owner create, deactivate, reset, and permission staff accounts | P0 | US-2 |
 | FR-3 | The system shall create orders with name required, phone optional, service, weight in grams | P0 | US-4 |
 | FR-4 | The system shall compute price on the server as max(weight_g, 7000) × rate_centavos_per_kg / 1000, rounded to the nearest centavo | P0 | US-4 |
 | FR-5 | The system shall snapshot service name and rate on each order | P0 | US-4, US-15 |
 | FR-6 | The system shall deduct service consumables from inventory inside the order transaction | P0 | US-4, US-12 |
-| FR-7 | The system shall enforce forward-only status transition Unclaimed → Claimed | P0 | US-6 |
+| FR-7 | The system shall enforce forward-only status transition Received → Claimed | P0 | US-6 |
 | FR-8 | The system shall record payments with amount, method, paid_at, and recorder | P0 | US-7 |
 | FR-9 | The system shall derive payment state from paid vs total and show the balance | P0 | US-7, US-10 |
 | FR-10 | The system shall allow owner-only adjustments with a non-zero amount and a reason | P0 | US-8 |
@@ -324,7 +325,7 @@ Give the shop one offline-capable record of every sale, payment, and stock movem
 | FR-14 | The system shall let the owner manage inventory items, units, thresholds, restock, and adjustments | P0 | US-11, US-13 |
 | FR-15 | The system shall log every inventory movement with reason and actor | P0 | US-12, US-13 |
 | FR-16 | The system shall show low-stock warnings to the owner only | P0 | US-14 |
-| FR-17 | The system shall show dashboard KPIs: sales today, orders today, cash collected today, total utang, active orders, low stock | P0 | US-16 |
+| FR-17 | The system shall show on the dashboard: sales, orders and customers today, orders per service, unpaid/paid and unclaimed/claimed orders, low stock | P0 | US-16 |
 | FR-18 | The system shall show a sales line graph with Week, Month (5 buckets), and Year views plus previous-period delta | P0 | US-16 |
 | FR-19 | The system shall provide reports by service, by payment method, utang aging, and status counts | P0 | US-17 |
 | FR-20 | The system shall export orders and payments as CSV | P0 | US-17 |
@@ -419,12 +420,11 @@ Orders (SCR-3)               all staff
 Inventory (SCR-6)            inventory.view
   Item form (SCR-7)          modal
 Reports (SCR-8)              analytics permission
-Staff (SCR-9)                owner
 Settings (SCR-10)            owner
 404 (SCR-11)
 ```
 
-**Navigation:** fixed left sidebar on desktop, icon rail on tablet, drawer on mobile. Six primary items maximum.
+**Navigation:** fixed left sidebar on desktop, icon rail on tablet, drawer on mobile. Five primary items.
 
 ### 4.3 Key User Flows
 
@@ -456,7 +456,6 @@ Full screen-by-screen detail is in Doc 3. Summary:
 | SCR-6 | Inventory | Stock list; icon actions restock, adjust, edit, delete | Staff with inventory.view |
 | SCR-7 | Item form | Create/edit item | Owner / inventory.manage |
 | SCR-8 | Reports | Sales and not-paid (utang) analysis, CSV | Owner / analytics |
-| SCR-9 | Staff | Accounts and permissions | Owner |
 | SCR-10 | Settings | Services, soap mapping, backup (theme toggle is in the sidebar) | Owner |
 | SCR-11 | 404 | Safe recovery | Public |
 
@@ -745,11 +744,7 @@ Full table definitions and SQL are in Doc 4.
 
 **API-3: Current user** — `GET /auth/me`; returns user and effective permissions; 401 when no session.
 
-**API-4–7: Users (owner only)**
-- `GET /users` — list users with role, active, last login
-- `POST /users` — `{ username, displayName, role: "staff", permissions }`; returns `temporaryPassword` once
-- `PATCH /users/:id` — displayName, permissions, isActive; cannot deactivate or demote the last owner
-- `POST /users/:id/reset-password` — returns a new temporary password once
+**API-4–7: Users** — removed 2026-12-23 (A28).
 
 **API-8–11: Services**
 - `GET /services` — all active and inactive, sorted; any logged-in user
@@ -784,7 +779,7 @@ Full table definitions and SQL are in Doc 4.
 
 **API-20: Update status**
 - `PATCH /orders/:id/status`; `{ status }`; permission `orders.update_status`
-- Allowed: received (shown as Unclaimed) → claimed
+- Allowed: received → claimed
 - Errors: 409 INVALID_TRANSITION; 404; 403
 - On `claimed`: set `claimed_at`; balance may remain > 0
 
@@ -803,7 +798,7 @@ Full table definitions and SQL are in Doc 4.
 
 **API-24: Dashboard summary**
 - `GET /analytics/summary?date=YYYY-MM-DD` (defaults to today Manila)
-- Returns: salesTodayCentavos, ordersToday, collectedTodayCentavos, utangCentavos, unpaid and paid {count, orders (5 newest)}, lowStockCount, recentOrders (5)
+- Returns: salesTodayCentavos, ordersToday, customersToday, unpaid, paid, unclaimed and claimed {count, orders (5 newest)}, lowStockCount
 
 **API-25: Sales series**
 - **Method and path:** `GET /api/v1/analytics/series`
@@ -839,10 +834,6 @@ Full table definitions and SQL are in Doc 4.
 | API-2 | POST | /auth/logout | Yes | Any | Log out |
 | API-3 | GET | /auth/me | Yes | Any | Current user |
 | API-3b | POST | /auth/change-password | Yes | Owner | Change own password (current + new, 8–200 chars); signs out other devices |
-| API-4 | GET | /users | Yes | Owner | List staff |
-| API-5 | POST | /users | Yes | Owner | Create staff |
-| API-6 | PATCH | /users/:id | Yes | Owner | Edit staff |
-| API-7 | POST | /users/:id/reset-password | Yes | Owner | Reset password |
 | API-8 | GET | /services | Yes | Any | List services |
 | API-9 | POST | /services | Yes | Owner | Create service |
 | API-10 | PATCH | /services/:id | Yes | Owner | Edit service |
@@ -909,7 +900,6 @@ N/A: no uploads in v1. Logo is a text name only.
 | View dashboard / reports | no | toggle (default off) | yes |
 | Edit order / adjust price | no | no | yes |
 | Manage services / rates | no | no | yes |
-| Manage staff | no | no | yes |
 | Settings / backup status | no | no | yes |
 
 ### 4.2 Application Security Controls
@@ -1168,7 +1158,6 @@ See G.2. A8 (seed rates) and A9 (soap mapping) are pre-launch tasks, not blocker
 | SCR-6 | Inventory | Stock list and actions | inventory.view | US-11–US-14 |
 | SCR-7 | Item form | Create/edit item | inventory.manage | US-11 |
 | SCR-8 | Reports | Analysis and CSV | analytics.view | US-17 |
-| SCR-9 | Staff | Accounts and permissions | Owner | US-2 |
 | SCR-10 | Settings | Services, mapping, shop, backup | Owner | US-15 |
 | SCR-11 | 404 | Safe recovery | Public | — |
 
@@ -1190,7 +1179,6 @@ Authenticated
 ├── Inventory (SCR-6)
 │   └── Item form (SCR-7) modal
 ├── Reports (SCR-8)
-├── Staff (SCR-9)
 └── Settings (SCR-10)
     ├── Services and rates
     ├── Soap mapping
@@ -1209,8 +1197,7 @@ System
 | Nav 2 | Orders | ReceiptText | SCR-3 | all |
 | Nav 3 | Inventory | Boxes | SCR-6 | inventory.view |
 | Nav 4 | Reports | ChartLine | SCR-8 | analytics.view |
-| Nav 5 | Staff | Users | SCR-9 | owner |
-| Nav 6 | Settings | Settings | SCR-10 | owner |
+| Nav 5 | Settings | Settings | SCR-10 | owner |
 
 - **Primary navigation:** left sidebar, 240 px expanded / 64 px collapsed.
 - **Secondary navigation:** tabs inside Settings (Services, Soap mapping, Shop, Backup) and Reports (Sales, Payments, Utang).
@@ -1346,20 +1333,20 @@ System
 - **Exit:** Orders, Reports, order detail from recent list.
 - **Related:** US-16, API-24, API-25.
 
-**Desktop layout:** KPI row (4 cards) → period tabs + chart card → 3 cards (active orders, low stock, recent orders).
-**Mobile:** KPIs stack 2×2; chart full width; cards stack.
+**Desktop layout:** KPI row (3 cards) → sales trend + Sales by Category → 3 cards (Customer Payments, Low stock, Recent orders).
+**Mobile:** every card full width; cards stack.
 
 | ID | Element | Type | Behavior | Copy |
 |---|---|---|---|---|
 | E1 | Sales today | KPI card | ₱ total, delta vs yesterday | "Sales today" |
 | E2 | Orders today | KPI card | Count | "Orders today" |
-| E3 | Cash collected today | KPI card | Payments today | "Collected today" |
-| E4 | Total utang | KPI card | Sum of balances; links to Reports → Utang | "Utang" |
+| E3 | Customers today | KPI card | Distinct customer names on today's orders (case and outer spaces ignored) | "Customers today" |
+| E4 | Sales by Category | Donut + legend | Share of orders per service: top 4 plus Others; Today / This week / This month (default) / This year; API-26 | "Sales by Category" |
 | E5 | Period tabs | Tabs | Week / Month / Year; default Week | "Week" "Month" "Year" |
 | E6 | Sales chart | Line chart | Points with tooltip (sales + orders); delta label | "Sales trend" |
-| E7 | Payments | Card with tabs | Unpaid (default, partly paid included) and Paid with counts; 5 newest each; unpaid rows show the balance beside the service | "Payments" |
+| E7 | Customer Payments | Card with switch | Unpaid (default, partly paid included) and Paid; 5 newest with balance; "View all" opens Reports → Not paid or Orders | "Customer Payments" |
 | E8 | Low stock | Card | Item count; owner only; links to Inventory | "Low stock" |
-| E9 | Recent orders | List | 5 newest with status chip; title links to Orders | "Recent orders" |
+| E9 | Recent orders | Card with switch | Unclaimed (default) and Claimed; 5 newest; "View all" opens Orders filtered by status | "Recent orders" |
 | E10 | New order | Primary button | Opens SCR-4; only in the empty state (owner, 2026-12-23) | "New order" |
 
 **Data:** API-24, API-25, API-17 (limit 5). **States:** loading skeletons; empty ("No sales yet. Create the first order."); error with retry.
@@ -1419,7 +1406,7 @@ System
 |---|---|---|---|---|
 | E1 | Order number | Heading | `#00042` | — |
 | E2 | Customer | Text | Name, phone link if present | — |
-| E3 | Status stepper | Steps | Mark Claimed button | "Unclaimed" "Claimed" |
+| E3 | Status stepper | Steps | Mark Claimed button | "Received" "Claimed" |
 | E4 | Details | Definition list | Service, weight, charged kg, rate, created by, dates | — |
 | E5 | Totals | Summary | Base, adjustments, total, paid, balance | — |
 | E6 | Payment history | List | Amount, method, time, recorder | — |
@@ -1485,21 +1472,7 @@ System
 
 **States:** empty range message; loading; error retry.
 
-### SCR-9: Staff
-- **Purpose:** accounts and permissions.
-- **Entry:** owner sidebar.
-- **Exit:** list.
-- **Related:** US-2, API-4–7.
-
-| ID | Element | Type | Behavior | Copy |
-|---|---|---|---|---|
-| E1 | Add staff | Primary button | Opens create form | "Add staff" |
-| E2 | Staff row | Table row | Name, username, role, active, last login | — |
-| E3 | Edit | Button | Display name, permissions, active | "Edit" |
-| E4 | Reset password | Button | Shows one-time password once | "Reset password" |
-| E5 | Permission toggles | Switches | 6 keys from A10 | "Create orders" etc. |
-
-**Rules:** cannot deactivate the last owner; temporary password shown once and never stored in plain text.
+### SCR-9: Staff — removed 2026-12-23 (A28)
 
 ### SCR-10: Settings
 - **Purpose:** configuration and backup status.
@@ -1608,7 +1581,7 @@ Brand tokens (`--gold`, `--ink`, `--navy`, `--blue`) are shared.
 - Text contrast ≥ 4.5:1 (3:1 for large text and UI borders).
 - Never color alone: status chips include text; low stock includes "Low".
 - Gold is reserved for primary actions, active nav (3 px gold bar), links and the order progress bar; primary buttons use `--ink` text on gold.
-- Status chips: unclaimed muted, claimed gold.
+- Status chips: received muted, claimed gold.
 - Sales trend: gold line with gold-to-blue area fade; dashed grid in `--border`; tooltip uses `--surface-2`.
 - Brand badge: "A&A" in gold on a navy rounded square with a blue wave (`Logo` in `ui.tsx`).
 
@@ -1702,7 +1675,7 @@ Brand tokens (`--gold`, `--ink`, `--navy`, `--blue`) are shared.
 - **Error:** what happened, what to do, retry button
 
 ### CMP-9: Status Chips
-- Unclaimed: neutral; Claimed: accent
+- Received: neutral; Claimed: accent
 - Payment: Unpaid danger, Partial warning, Paid success
 - Always text + color; never color alone
 
@@ -1728,7 +1701,7 @@ Brand tokens (`--gold`, `--ink`, `--navy`, `--blue`) are shared.
 ### 8.1 Desktop (≥ 1024 px)
 - **Width:** 240 px expanded, 64 px collapsed
 - **Position:** fixed left, full height, `--surface`, 1 px right border
-- **Structure:** shop name → 6 nav items → spacer → theme toggle, user menu (profile, logout)
+- **Structure:** shop name → 5 nav items → spacer → light/dark switch, user menu (profile, logout)
 - **Active item:** accent text, `--surface-2` background, 2 px accent bar on the left
 - **Collapse:** button at the bottom; state saved per browser
 
@@ -2340,7 +2313,7 @@ CREATE TABLE settings (
 | ID | Name | Values | Used by | Storage |
 |---|---|---|---|---|
 | ENUM-1 | user_role | owner, staff | users.role | CHECK |
-| ENUM-2 | order_status | received (Unclaimed), claimed; washing and ready unused since MIG-18 | orders.status | CHECK |
+| ENUM-2 | order_status | received, claimed; washing and ready unused since MIG-18 | orders.status | CHECK |
 | ENUM-3 | payment_method | cash, gcash | payments.method | CHECK |
 | ENUM-4 | movement_reason | sale, restock, adjustment | inventory_movements.reason | CHECK |
 | ENUM-5 | permission_key | orders.create, orders.update_status, payments.record, inventory.view, inventory.manage, analytics.view | users.permissions_json | JSON validated in app |

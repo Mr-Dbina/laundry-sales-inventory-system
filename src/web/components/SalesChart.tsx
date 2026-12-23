@@ -1,5 +1,5 @@
 // CMP-10: line chart with tooltip, delta label, text summary and table alternative.
-import { TrendingDown, TrendingUp, Minus } from 'lucide-react';
+import { ChevronDown, TrendingDown, TrendingUp, Minus } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -52,12 +52,6 @@ export function SalesChart({ series }: { series: Series }) {
   const empty = series.totalSalesCentavos === 0;
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="num text-[22px] leading-tight font-bold sm:text-[28px]">
-          {peso(series.totalSalesCentavos)}
-        </p>
-        <DeltaLabel delta={series.deltaPercent} period={series.period} />
-      </div>
       <p className="sr-only">
         Sales total {peso(series.totalSalesCentavos)} from {series.totalOrders} orders.
       </p>
@@ -102,9 +96,10 @@ export function SalesChart({ series }: { series: Series }) {
           </ResponsiveContainer>
         </div>
       )}
-      <details className="text-sm">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center text-accent-text">
+      <details className="group text-sm">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-accent-text">
           Show as table
+          <ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" />
         </summary>
         <table className="mt-2 w-full">
           <caption className="sr-only">Sales by period</caption>

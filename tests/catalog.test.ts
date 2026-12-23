@@ -61,12 +61,12 @@ describe('auth on every new catalog route', () => {
   );
 
   it('staff without inventory.view gets 403 on GET /inventory-items', async () => {
-    await call('PATCH', '/users/2', { permissions: { 'inventory.view': false } });
+    t.setPermissions({ 'inventory.view': false });
     expect((await t.request('GET', '/inventory-items', undefined, staff)).status).toBe(403);
   });
 
   it('staff with inventory.manage can manage items', async () => {
-    await call('PATCH', '/users/2', { permissions: { 'inventory.manage': true } });
+    t.setPermissions({ 'inventory.manage': true });
     expect(
       (await call('POST', '/inventory-items', { name: 'Soap', unit: 'pcs' }, staff)).status,
     ).toBe(201);

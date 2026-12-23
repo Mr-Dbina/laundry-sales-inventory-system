@@ -70,7 +70,7 @@ describe('auth on analytics, reports, settings', () => {
   );
 
   it('staff granted analytics.view can read reports', async () => {
-    await t.request('PATCH', '/users/2', { permissions: { 'analytics.view': true } }, owner);
+    t.setPermissions({ 'analytics.view': true });
     expect((await t.request('GET', '/analytics/summary', undefined, staff)).status).toBe(200);
   });
 
@@ -100,21 +100,29 @@ describe('analytics (API-24, API-25)', () => {
       date: '2026-12-15',
       salesTodayCentavos: 174000,
       ordersToday: 2,
-      collectedTodayCentavos: 30000,
-      utangCentavos: 54000 + 90000 + 50000,
+      customersToday: 1, // Maria twice
       unpaid: { count: 3 },
       paid: { count: 1, orders: [{ balanceCentavos: 0 }] },
+      unclaimed: { count: 3 },
+      claimed: { count: 1, orders: [{ totalCentavos: 70000, status: 'claimed' }] },
       lowStockCount: 1,
     });
     // Newest first; the partly paid order counts as unpaid.
     expect(data.unpaid.orders.map((o: { balanceCentavos: number }) => o.balanceCentavos)).toEqual([
       50000, 90000, 54000,
     ]);
-    expect(data.recentOrders).toHaveLength(4);
-    expect(data.recentOrders[0].createdAt).toBe('2026-12-15T16:00:00.000Z');
+    expect(data.unclaimed.orders[0].createdAt).toBe('2026-12-15T16:00:00.000Z');
     expect(
       (await t.request('GET', '/analytics/summary?date=2026-13-01', undefined, owner)).status,
     ).toBe(400);
+  });
+
+  it('customersToday counts each name once, ignoring case and spaces, for the Manila day', async () => {
+    order('2026-12-14T16:00:00.000Z', 1000, { name: 'Maria' }); // Dec 15 00:00
+    order('2026-12-15T02:00:00.000Z', 1000, { name: ' maria ' });
+    order('2026-12-15T15:59:00.000Z', 1000, { name: 'Jose' }); // Dec 15 23:59
+    order('2026-12-15T16:00:00.000Z', 1000, { name: 'Anna' }); // Dec 16
+    expect((await get('/analytics/summary?date=2026-12-15')).data.customersToday).toBe(2);
   });
 
   it('summary on an empty database is all zeros', async () => {
@@ -122,9 +130,10 @@ describe('analytics (API-24, API-25)', () => {
     expect(data).toMatchObject({
       salesTodayCentavos: 0,
       ordersToday: 0,
-      utangCentavos: 0,
+      customersToday: 0,
       lowStockCount: 0,
-      recentOrders: [],
+      unclaimed: { count: 0, orders: [] },
+      claimed: { count: 0, orders: [] },
     });
   });
 
@@ -256,7 +265,7 @@ describe('CSV exports (API-30, API-31)', () => {
     expect(lines).toHaveLength(7); // header + 5 rows + trailing empty
     expect(text.replace(/\r\n/g, '')).not.toContain('\n');
     expect(lines[1]).toBe(
-      `${id},2026-12-15 00:30,'=CMD|' /C calc'!A0,,"Wash, dry, fold + soap",882.00,0.00,882.00,unclaimed,`,
+      `${id},2026-12-15 00:30,'=CMD|' /C calc'!A0,,"Wash, dry, fold + soap",882.00,0.00,882.00,received,`,
     );
     expect(lines[2]).toContain('"Cruz, ""Ana"""');
     expect(lines[3]).toContain(",'+639171234567,");

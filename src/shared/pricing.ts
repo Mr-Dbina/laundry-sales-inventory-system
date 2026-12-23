@@ -35,9 +35,8 @@ export function paymentState(totalCentavos: number, paidCentavos: number): Payme
 
 export const ORDER_STATUSES = ['received', 'claimed'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
-/** 'received' is the stored code for Unclaimed (MIG-18). */
 export const STATUS_LABEL: Record<OrderStatus, string> = {
-  received: 'Unclaimed',
+  received: 'Received',
   claimed: 'Claimed',
 };
 

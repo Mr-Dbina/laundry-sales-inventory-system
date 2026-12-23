@@ -99,9 +99,6 @@ dialog {
 .entering #main .kpi:nth-child(3) {
   --enter-delay: 540ms;
 }
-.entering #main .kpi:nth-child(4) {
-  --enter-delay: 610ms;
-}
 .entering #main .grid > section {
   --enter-delay: 850ms;
 }

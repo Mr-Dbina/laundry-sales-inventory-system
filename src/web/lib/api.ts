@@ -77,7 +77,6 @@ export const qk = {
   summary: (date: string) => ['summary', date] as const,
   series: (period: string) => ['series', period] as const,
   report: (name: string, params: object) => ['report', name, params] as const,
-  users: ['users'] as const,
   settings: ['settings'] as const,
 };
 
@@ -186,13 +185,15 @@ export type Summary = {
   date: string;
   salesTodayCentavos: number;
   ordersToday: number;
-  collectedTodayCentavos: number;
-  utangCentavos: number;
+  customersToday: number;
   unpaid: { count: number; orders: OrderSummary[] };
   paid: { count: number; orders: OrderSummary[] };
+  unclaimed: { count: number; orders: OrderSummary[] };
+  claimed: { count: number; orders: OrderSummary[] };
   lowStockCount: number;
-  recentOrders: OrderSummary[];
 };
+
+export type SalesRow = { serviceName: string; orders: number; salesCentavos: number };
 
 export type Series = {
   period: 'week' | 'month' | 'year';
@@ -201,16 +202,6 @@ export type Series = {
   totalOrders: number;
   previousTotalSalesCentavos: number;
   deltaPercent: number | null;
-};
-
-export type StaffUser = {
-  id: number;
-  username: string;
-  displayName: string;
-  role: 'owner' | 'staff';
-  permissions: Permissions | null;
-  isActive: boolean;
-  lastLoginAt: string | null;
 };
 
 export type Settings = Record<

@@ -8,7 +8,7 @@ import { migrateUp } from '../src/server/db/migrate';
 import { createLoginLimiter } from '../src/server/middleware/login-limit';
 import { createWriteLimiter } from '../src/server/middleware/security';
 import { hashPassword } from '../src/server/services/password';
-import { DEFAULT_STAFF_PERMISSIONS } from '../src/shared/permissions';
+import { DEFAULT_STAFF_PERMISSIONS, type Permissions } from '../src/shared/permissions';
 
 export const OWNER_PASSWORD = '12345678';
 export const STAFF_PASSWORD = 'staff-pass-1';
@@ -58,9 +58,15 @@ export async function setupApp(opts: { now?: () => number; log?: Logger } = {}) 
     return res.headers.get('set-cookie')!.split(';')[0]!;
   };
 
+  /** Changes maria's permissions directly in the DB (there is no staff management API). */
+  const setPermissions = (changes: Partial<Permissions>) =>
+    db
+      .prepare(`UPDATE users SET permissions_json = json_patch(permissions_json, ?) WHERE id = 2`)
+      .run(JSON.stringify(changes));
+
   const cleanup = () => {
     db.close();
     rmSync(dir, { recursive: true, force: true });
   };
-  return { app, db, request, login, cleanup };
+  return { app, db, request, login, setPermissions, cleanup };
 }

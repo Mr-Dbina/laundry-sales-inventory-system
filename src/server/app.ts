@@ -20,7 +20,6 @@ import { healthRoutes } from './routes/health.js';
 import { orderRoutes } from './routes/orders.js';
 import { reportRoutes } from './routes/reports.js';
 import { settingsRoutes } from './routes/settings.js';
-import { userRoutes } from './routes/users.js';
 import type { AppEnv } from './types.js';
 
 const MAX_BODY_BYTES = 64 * 1024; // largest real body (50 consumables) is ~3 KB
@@ -63,7 +62,6 @@ export function createApp({
     '/api/v1',
     authRoutes({ orm, log, limiter: limiter ?? createLoginLimiter(), cookieSecure }),
   );
-  app.route('/api/v1', userRoutes(orm));
   app.route('/api/v1', orderRoutes(orm));
   app.route('/api/v1', catalogRoutes(orm));
   app.route('/api/v1', reportRoutes(orm));

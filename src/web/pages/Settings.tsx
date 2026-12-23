@@ -13,6 +13,7 @@ import {
   ErrorState,
   Field,
   Input,
+  MONEY,
   PageHeader,
   PasswordInput,
   Select,
@@ -183,7 +184,7 @@ function PriceRow({
               {...a}
               inputMode="decimal"
               value={rate}
-              onChange={(e) => setRate(e.target.value)}
+              onChange={(e) => MONEY.test(e.target.value) && setRate(e.target.value)}
               aria-label={`${label} for ${name}`}
             />
           )}

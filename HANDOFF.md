@@ -42,7 +42,7 @@ npm run dev                      # http://localhost:5180; set $env:PORT='3010' f
 npm run build                    # needed before npm start or `npx playwright test`
 $env:NODE_ENV='production'; $env:PORT='3010'; $env:COOKIE_SECURE='false'; npm start   # http://localhost:3010
 npm run lint; npm run typecheck
-npm test                         # Vitest: 181 passing
+npm test                         # Vitest: 177 passing
 npm run test:e2e                 # builds, then Playwright: 18 passing, about 2 minutes
 pwsh scripts/windows/deploy.ps1  # updates C:\LaundryTrack: backs up, builds, migrates; keeps .env and data
 pwsh scripts/windows/smoke.ps1 -Base http://localhost:3010
@@ -73,18 +73,20 @@ Responses look like `{ success, data, error }`. The web client treats a 401 as "
 - **Price** = price per load × loads + add-ons. The server computes it and ignores client prices. Money is integer centavos.
 - **Old text warning:** parts of `BLUEPRINT.md` still describe price per kg and a 7 kg minimum. That is superseded. Assumptions A8, A9c and A24–A26 in section G.2 are current.
 - Orders keep a price snapshot, so later price changes never alter old orders.
-- An order is Unclaimed (stored as `received`) or Claimed. Claimed is final.
+- An order is Received or Claimed. The dashboard calls Received orders Unclaimed. Claimed is final.
 - Orders and payments are never deleted. There are no refunds or voids. The owner can adjust the price, or edit an order with no payments.
 - Overpayment is rejected, and the total can never drop below the amount paid.
 - Stock is in thousandths of a unit. One load or soap add-on uses 65 (0.065 pc), so 1 pc is about 15 loads. Stock may go negative so a sale is never blocked.
 - Drop-off services include soap, so they reject the Liquid detergent and Fabcon add-ons.
-- One owner account. Staff access is controlled by permission keys and checked on the server for every endpoint.
+- One owner account. There is no screen or API to manage staff accounts. The role and permission checks on every endpoint stay.
 - Times are stored in UTC and grouped by Manila day.
 
 ## Latest changes (2026-12-23)
 
 - Sign-in animation: the logo flies to the sidebar and the dashboard cards rise. Code: `src/web/lib/enter.ts` and `.entering` in `src/web/styles/index.css`. It plays only when landing on the home page, because clicks are lost while it runs. Keep that rule.
-- Orders have two statuses (migration 0018). The dashboard "In progress" card became "Payments" with Unpaid and Paid tabs, its "Recent orders" title opens Orders, and the History panel is gone from order detail. `C:\LaundryTrack` does not have this until `deploy.ps1` runs.
+- Dashboard redesign: Customers today, Sales by Category (orders per service), and Paid/Unpaid and Claimed/Unclaimed switches. Cash collected and total not paid are only in Reports.
+- Staff page and `/users` API removed. Settings prices accept only numbers. The sidebar has a light/dark switch.
+- Orders have two statuses (migration 0018). The History panel is gone from order detail. `C:\LaundryTrack` does not have this until `deploy.ps1` runs.
 - New order button removed from the Dashboard at the user's request. It stays on Orders and in the empty state.
 - Settings → Account: the owner changes their own password.
 - The Vite proxy follows `PORT`.

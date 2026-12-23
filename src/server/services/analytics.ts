@@ -48,8 +48,8 @@ function statusCounts(orm: Orm) {
   return counts;
 }
 
-/** Count and the 5 newest orders matching `where` (all orders without it). */
-function newestOrders(orm: Orm, where?: SQL) {
+/** Count and the 5 newest orders matching `where`. */
+function newestOrders(orm: Orm, where: SQL) {
   const count = orm
     .select({ n: sql<number>`count(*)` })
     .from(orders)
@@ -69,16 +69,16 @@ function newestOrders(orm: Orm, where?: SQL) {
 /** API-24. */
 export function dashboardSummary(orm: Orm, date = manilaToday()) {
   const today = sumSales(orm, date, date);
-  const collected = orm
-    .select({ n: sql<number>`coalesce(sum(${payments.amountCentavos}), 0)` })
-    .from(payments)
-    .where(paidIn(date, date))
-    .get()!.n;
-  const utang = orm
-    .select({ n: sql<number>`coalesce(sum(${orders.totalCentavos} - ${orders.paidCentavos}), 0)` })
-    .from(orders)
-    .where(sql`${orders.totalCentavos} > ${orders.paidCentavos}`)
-    .get()!.n;
+  // No customer table: a customer is a distinct name. shortcut: namesakes count once,
+  // switch to a customer id if customers ever get their own records.
+  const customersToday = new Set(
+    orm
+      .select({ name: orders.customerName })
+      .from(orders)
+      .where(createdIn(date, date))
+      .all()
+      .map((o) => o.name.trim().toLowerCase()),
+  ).size;
   const lowStockCount = orm
     .select({ n: sql<number>`count(*)` })
     .from(inventoryItems)
@@ -93,13 +93,13 @@ export function dashboardSummary(orm: Orm, date = manilaToday()) {
     date,
     salesTodayCentavos: today.salesCentavos,
     ordersToday: today.orders,
-    collectedTodayCentavos: collected,
-    utangCentavos: utang,
+    customersToday,
     // Partly paid orders count as unpaid.
     unpaid: newestOrders(orm, sql`${orders.totalCentavos} > ${orders.paidCentavos}`),
     paid: newestOrders(orm, sql`${orders.paidCentavos} >= ${orders.totalCentavos}`),
+    unclaimed: newestOrders(orm, eq(orders.status, 'received')),
+    claimed: newestOrders(orm, eq(orders.status, 'claimed')),
     lowStockCount,
-    recentOrders: newestOrders(orm).orders,
   };
 }
 

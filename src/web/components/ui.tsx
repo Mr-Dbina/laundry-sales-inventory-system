@@ -639,6 +639,8 @@ export function DatePicker({
 /** Keystroke guards for numbers-only fields: pass the new value, apply it only when it matches. */
 export const DIGITS = /^\d{0,9}$/;
 export const DECIMAL = /^\d{0,9}(\.\d{0,3})?$/;
+/** Pesos: at most 2 decimals. */
+export const MONEY = /^\d{0,9}(\.\d{0,2})?$/;
 export const SIGNED_DECIMAL = /^-?\d{0,9}(\.\d{0,3})?$/;
 
 export function PasswordInput(p: InputHTMLAttributes<HTMLInputElement>) {
@@ -659,37 +661,6 @@ export function PasswordInput(p: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-/** Switch with a visible label; native checkbox for keyboard and screen readers. */
-export function Toggle({
-  label,
-  checked,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 has-disabled:cursor-not-allowed has-disabled:opacity-50">
-      <span>{label}</span>
-      <input
-        type="checkbox"
-        role="switch"
-        className="peer sr-only"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span
-        aria-hidden
-        className="relative h-6 w-10 shrink-0 rounded-full border border-border bg-surface-2 transition-colors peer-checked:border-accent-solid peer-checked:bg-accent-solid peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-text after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-text after:transition-transform peer-checked:after:translate-x-4 peer-checked:after:bg-on-accent"
-      />
-    </label>
-  );
-}
-
 // ---- CMP-4 Cards ----
 export function Card({
   title,
@@ -707,7 +678,7 @@ export function Card({
       className={cx('min-w-0 rounded-[14px] border border-border bg-surface p-4 sm:p-5', className)}
     >
       {(title || action) && (
-        <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           {title && <h2 className="text-base font-semibold sm:text-lg">{title}</h2>}
           {action}
         </div>
