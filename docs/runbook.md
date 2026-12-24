@@ -55,8 +55,13 @@ node -e "const D=require('better-sqlite3');const d=new D(process.env.SRC,{fileMu
 
 ### Backups and restore
 
-Turn on daily and weekly backups on the volume. The nightly R2 job does not run here, so Settings → Backup shows old
-status. Restore from the volume's Backups tab, or upload a snapshot under a new name and point `DATABASE_PATH` at it.
+The server backs itself up to the R2 bucket `laundrytrack-backups` once a day after 02:00 Manila, and retries hourly if
+it fails. Settings → Backup shows the result. Variables: `BACKUP_DAILY=true`, `BACKUP_R2_ENDPOINT`, `BACKUP_R2_BUCKET`, and
+the key pair from section 5 step 2 (`BACKUP_R2_KEY_ID`, `BACKUP_R2_SECRET`), limited to that bucket.
+Use one bucket per live database: a second copy would overwrite the same daily files.
+
+To restore, download the newest `daily/` file, check it (restore drill, section 5), upload it to the volume under a new
+name and point `DATABASE_PATH` at it.
 
 ### Install on the phone
 

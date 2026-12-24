@@ -16,6 +16,7 @@ const schema = z.object({
   BACKUP_R2_BUCKET: z.string().optional(),
   BACKUP_R2_KEY_ID: z.string().optional(),
   BACKUP_R2_SECRET: z.string().optional(),
+  BACKUP_DAILY: bool.default(false),
   BACKUP_RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
 });
 

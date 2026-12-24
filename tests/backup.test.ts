@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb, type Db } from '../src/server/db/client';
 import { migrateUp } from '../src/server/db/migrate';
-import { r2Store, runBackup, type R2Store } from '../src/server/services/backup';
+import { backupDue, r2Store, runBackup, type R2Store } from '../src/server/services/backup';
 
 let dir: string;
 let db: Db;
@@ -196,5 +196,19 @@ describe('r2Store (mocked fetch, no network)', () => {
       .catch((e: Error) => e);
     expect((err as Error).message).toBe('R2 PUT failed with HTTP 403');
     expect((err as Error).message).not.toMatch(/TOPSECRET|KEYID/);
+  });
+});
+
+describe('backupDue: once per shop day, from 02:00 Manila', () => {
+  const due = (last: string | null, now: string) => backupDue(last, Date.parse(now));
+  it('is due when none ever succeeded', () => {
+    expect(due(null, '2026-12-17T10:00:00Z')).toBe(true);
+  });
+  it('waits until 02:00 Manila (18:00 UTC), then is due', () => {
+    expect(due('2026-12-16T18:00:00Z', '2026-12-17T17:59:59Z')).toBe(false);
+    expect(due('2026-12-16T18:00:00Z', '2026-12-17T18:00:00Z')).toBe(true);
+  });
+  it('is not due again the same day after a late catch-up', () => {
+    expect(due('2026-12-18T03:00:00Z', '2026-12-18T17:00:00Z')).toBe(false);
   });
 });

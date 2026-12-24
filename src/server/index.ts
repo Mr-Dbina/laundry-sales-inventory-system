@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { openDb } from './db/client.js';
+import { createOrm } from './db/orm.js';
 import { createLogger } from './logger.js';
+import { backupDue, runConfiguredBackup } from './services/backup.js';
+import { getSettings } from './services/settings.js';
 
 let config;
 try {
@@ -31,6 +34,21 @@ if (config.NODE_ENV === 'production') {
   app.use('/*', serveStatic({ root: 'dist/web' }));
   // SPA fallback: unknown non-API paths load the React app; /api keeps its JSON 404.
   app.get('*', (c, next) => (c.req.path.startsWith('/api/') ? next() : spaIndex(c, next)));
+}
+
+if (config.BACKUP_DAILY) {
+  // Hourly check: a failed backup, or a server asleep at 02:00, is caught up later.
+  const orm = createOrm(db);
+  const tick = () => {
+    try {
+      if (backupDue(getSettings(orm)['backup.last_success_at']))
+        void runConfiguredBackup(config, db, log);
+    } catch (err) {
+      log('error', 'backup.check_failed', { error: (err as Error).message });
+    }
+  };
+  setInterval(tick, 3_600_000);
+  tick();
 }
 
 const server = serve({ fetch: app.fetch, port: config.PORT }, () =>

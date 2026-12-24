@@ -3,7 +3,8 @@
 import { AwsClient } from 'aws4fetch';
 import Database from 'better-sqlite3';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
 import { createOrm } from '../db/orm.js';
 import { addDays, manilaToday } from '../lib/periods.js';
@@ -52,6 +53,12 @@ const retryOnce = async <T>(fn: () => Promise<T>) => {
     return fn(); // TRD 3.5: R2 failure is retried once
   }
 };
+
+/** True once per shop day, from 02:00 Manila, until a backup succeeds. */
+export function backupDue(lastSuccessAt: string | null, now = Date.now()) {
+  const day = (t: number) => manilaToday(t - 2 * 3_600_000);
+  return !lastSuccessAt || day(Date.parse(lastSuccessAt)) < day(now);
+}
 
 const dateOf = (name: string) => /laundry-(\d{4}-\d{2}-\d{2})\.db$/.exec(name)?.[1];
 
@@ -127,4 +134,17 @@ export async function runBackup(opts: {
     }
     return { ok: false, error };
   }
+}
+
+/** runBackup with the folder, R2 bucket and retention from the environment. */
+export function runConfiguredBackup(cfg: Config, db: Db, log: Logger) {
+  const { BACKUP_R2_ENDPOINT: endpoint, BACKUP_R2_BUCKET: bucket } = cfg;
+  const { BACKUP_R2_KEY_ID: keyId, BACKUP_R2_SECRET: secret } = cfg;
+  return runBackup({
+    db,
+    dir: join(dirname(cfg.DATABASE_PATH), 'backups'),
+    r2: endpoint && bucket && keyId && secret ? r2Store({ endpoint, bucket, keyId, secret }) : null,
+    retentionDays: cfg.BACKUP_RETENTION_DAYS,
+    log,
+  });
 }
