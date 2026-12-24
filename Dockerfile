@@ -1,4 +1,5 @@
-FROM node:24-slim
+# Full image, not slim: better-sqlite3 compiles from source and needs python and g++.
+FROM node:24
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Dev dependencies stay: migrations run through tsx.
