@@ -68,18 +68,18 @@ const consumablesSchema = z.object({
 
 const itemFields = {
   name: z.string().trim().min(1, 'Name is required.').max(80),
-  // Owner, 2026-12-19: only kg, L or pcs; any case in, stored as kg / L / pcs.
-  unit: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .pipe(z.enum(['kg', 'l', 'pcs'], { error: 'Unit must be kg, L, or pcs.' }))
-    .transform((u) => (u === 'l' ? 'L' : u)),
+  // Owner, 2026-12-25: every item is counted in pcs.
+  unit: z.literal('pcs', { error: 'Unit must be pcs.' }),
   lowStockThresholdMilli: milli.min(0, 'Threshold cannot be negative.'),
 };
 const itemCreate = z.object({
   ...itemFields,
+  unit: itemFields.unit.default('pcs'),
   lowStockThresholdMilli: itemFields.lowStockThresholdMilli.default(0),
+});
+const stockChange = z.object({
+  direction: z.enum(DIRECTIONS),
+  qtyMilli: milli.positive('Quantity must be more than zero.'),
 });
 const itemPatch = z
   .object({
@@ -87,6 +87,7 @@ const itemPatch = z
     unit: itemFields.unit.optional(),
     lowStockThresholdMilli: itemFields.lowStockThresholdMilli.optional(),
     isActive: z.boolean().optional(),
+    stock: stockChange.optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update.');
@@ -100,9 +101,7 @@ const restockSchema = z.object({
     .transform((v) => v || null),
 });
 // The form has no reason field; the DB requires a note on adjustments, so default it.
-const adjustSchema = z.object({
-  direction: z.enum(DIRECTIONS),
-  qtyMilli: milli.positive('Quantity must be more than zero.'),
+const adjustSchema = stockChange.extend({
   note: z
     .string()
     .trim()

@@ -87,13 +87,15 @@ test('sign-in works with reduced motion (no animation)', async ({ page }) => {
   await expect(page.locator('html')).not.toHaveClass(/entering/);
 });
 
-test('FLOW-6 restock: add item, invalid quantity, restock, low badge', async ({ page }) => {
+test('FLOW-6 stock: add item, invalid quantity, add and deduct in Edit, low badge', async ({
+  page,
+}) => {
   await login(page, OWNER, '/inventory');
   await expect(page.getByText('No items yet. Add the soaps you use.')).toBeVisible();
   await page.getByRole('button', { name: 'Add item' }).first().click();
   let dialog = page.getByRole('dialog');
   await dialog.getByLabel('Item name').fill('Ariel powder');
-  await pick(dialog, 'Unit', 'kg');
+  await expect(dialog.getByText('Unit', { exact: true })).toHaveCount(0);
   await dialog.getByLabel('Low-stock threshold').fill('');
   await dialog.getByLabel('Low-stock threshold').pressSequentially('2.5x');
   await expect(dialog.getByLabel('Low-stock threshold')).toHaveValue('25'); // digits only
@@ -103,39 +105,51 @@ test('FLOW-6 restock: add item, invalid quantity, restock, low badge', async ({ 
   const row = page.getByRole('row', { name: /Ariel powder/ });
   await expect(row).toContainText('Low');
 
-  await page.getByRole('button', { name: 'Restock Ariel powder' }).click();
+  // Only Edit and Delete are left on a row; Edit also moves stock.
+  await expect(row.getByRole('button')).toHaveCount(2);
+  const save = page.getByRole('dialog').getByRole('button', { name: 'Save item' });
+  const quantity = page.getByRole('dialog').getByLabel('Quantity (pcs)');
+  const edit = () => page.getByRole('button', { name: 'Edit Ariel powder' }).click();
+  await edit();
   dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Quantity (kg)').fill('0');
-  await dialog.getByRole('button', { name: 'Add stock' }).click();
-  await expect(dialog.getByText('Enter a quantity more than zero.')).toBeVisible();
-  await dialog.getByLabel('Quantity (kg)').fill('');
-  await dialog.getByLabel('Quantity (kg)').pressSequentially('-5a');
-  await expect(dialog.getByLabel('Quantity (kg)')).toHaveValue('5'); // numbers only, positive
-  await expect(dialog.getByLabel('Note')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Add stock' }).click();
+  await expect(dialog.getByText('Unit', { exact: true })).toHaveCount(0);
+  await expect(dialog.getByLabel('Add', { exact: true })).toBeChecked();
+  await quantity.fill('0');
+  await save.click();
+  await expect(
+    dialog.getByText('Enter a quantity more than zero, or leave it blank.'),
+  ).toBeVisible();
+  await quantity.fill('');
+  await quantity.pressSequentially('-5a');
+  await expect(quantity).toHaveValue('5'); // numbers only, positive
+  await save.click();
   await expect(dialog).toBeHidden();
-  await expect(row).toContainText('5');
+  await expect(row).toContainText('5 pcs');
   await expect(row).toContainText('OK');
 
-  await page.getByRole('button', { name: 'Adjust Ariel powder' }).click();
-  dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Reason')).toHaveCount(0);
-  await expect(dialog.getByLabel('Deduct')).toBeChecked();
-  await expect(dialog.getByLabel('Quantity (kg)')).toBeFocused();
-  await dialog.getByLabel('Quantity (kg)').fill('0');
-  await dialog.getByRole('button', { name: 'Save adjustment' }).click();
-  await expect(dialog.getByText('Enter a quantity more than zero.')).toBeVisible();
-  await dialog.getByLabel('Quantity (kg)').fill('');
-  await dialog.getByLabel('Quantity (kg)').pressSequentially('-1');
-  await expect(dialog.getByLabel('Quantity (kg)')).toHaveValue('1'); // no minus sign
-  await dialog.getByRole('button', { name: 'Save adjustment' }).click();
+  await edit();
+  await dialog.getByLabel('Deduct').check();
+  await quantity.fill('6');
+  await save.click();
+  await expect(dialog.getByText('Only 5 pcs in stock.')).toBeVisible();
+  await quantity.fill('1');
+  await save.click();
   await expect(dialog).toBeHidden();
-  await expect(row).toContainText('4 kg');
-  await page.getByRole('button', { name: 'Adjust Ariel powder' }).click();
-  await page.getByRole('dialog').getByLabel('Add', { exact: true }).check();
-  await page.getByRole('dialog').getByLabel('Quantity (kg)').fill('1');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save adjustment' }).click();
-  await expect(row).toContainText('5 kg');
+  await expect(row).toContainText('4 pcs');
+
+  // Blank quantity: the threshold changes, the stock does not.
+  await edit();
+  await dialog.getByLabel('Low-stock threshold').fill('4');
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText('4 pcs');
+  await expect(row).toContainText('Low');
+  await edit();
+  await dialog.getByLabel('Low-stock threshold').fill('2');
+  await quantity.fill('1');
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText('5 pcs');
 });
 
 test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
@@ -172,18 +186,18 @@ test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
   await expect(page.getByText('Choose an item.')).toBeVisible();
   await expect(page.getByText('Enter a whole number from 1 to 1000.')).toBeVisible();
   await pick(page, 'Item', 'Ariel powder');
-  await page.getByLabel('Loads per kg').pressSequentially('2.x');
-  await expect(page.getByLabel('Loads per kg')).toHaveValue('2'); // digits only
+  await page.getByLabel('Loads per pcs').pressSequentially('2.x');
+  await expect(page.getByLabel('Loads per pcs')).toHaveValue('2'); // digits only
   await page.getByRole('button', { name: 'Save mapping' }).click();
   await expect(page.getByText('Soap mapping saved.')).toBeVisible();
-  await expect(page.getByText('0.500 kg each')).toBeVisible();
+  await expect(page.getByText('0.500 pcs each')).toBeVisible();
 
-  // Add-on: each Zonrox sold uses 0.1 kg (10 per kg).
+  // Add-on: each Zonrox sold uses 0.1 pcs (10 per pcs).
   await pick(page, 'Service or add-on', 'Zonrox');
   await page.getByRole('button', { name: 'Add item' }).click();
   await pick(page, 'Item', 'Ariel powder');
-  await page.getByLabel('Add-ons per kg').fill('10');
-  await expect(page.getByText('0.100 kg each')).toBeVisible();
+  await page.getByLabel('Add-ons per pcs').fill('10');
+  await expect(page.getByText('0.100 pcs each')).toBeVisible();
   await expect(page.getByText('Soap mapping saved.')).toBeHidden(); // first toast gone (4 s)
   await page.getByRole('button', { name: 'Save mapping' }).click();
   await expect(page.getByText('Soap mapping saved.')).toBeVisible();
@@ -230,9 +244,9 @@ test('FLOW-2 create order: validation, live per-load preview, soap deducted', as
   await expect(page.getByTestId('balance')).toHaveText('₱690.00');
   await expect(page.getByText('2 × ₱15.00')).toBeVisible();
 
-  // 5 kg - 3 loads × 0.5 - 2 Zonrox × 0.1 = 3.3 kg; at 0.5 per load that is ~7 (6.6) loads.
+  // 5 pcs - 3 loads × 0.5 - 2 Zonrox × 0.1 = 3.3 pcs; at 0.5 per load that is ~7 (6.6) loads.
   await page.goto('/inventory');
-  await expect(page.getByRole('row', { name: /Ariel powder/ })).toContainText('3.3 kg · ~7 loads');
+  await expect(page.getByRole('row', { name: /Ariel powder/ })).toContainText('3.3 pcs · ~7 loads');
 });
 
 test('FLOW-2 self-service order with add-ons', async ({ page }) => {
@@ -419,6 +433,16 @@ test('Dashboard and reports render with data', async ({ page }) => {
   await page.getByRole('tab', { name: 'Not paid' }).click();
   await expect(page.getByRole('row', { name: /Maria Santos/ })).toContainText('₱140.00');
   await expect(page.getByRole('columnheader', { name: 'Age' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'General' }).click();
+  await expect(page.getByRole('columnheader')).toHaveText([
+    'Name',
+    'Date',
+    'Service',
+    'Payment Method',
+    'Total Service Payment',
+  ]);
+  await expect(page.getByRole('row', { name: /Maria Santos/ })).toContainText('Cash');
+  await page.screenshot({ path: 'test-results/screens/reports-general.png' });
 
   // Staff management is gone, also for the owner.
   await expect(page.getByRole('link', { name: 'Staff' })).toHaveCount(0);

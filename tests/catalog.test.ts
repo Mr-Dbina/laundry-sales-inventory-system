@@ -24,7 +24,6 @@ const actions = () =>
 const newItem = (over: Record<string, unknown> = {}) =>
   call('POST', '/inventory-items', {
     name: 'Detergent',
-    unit: 'kg',
     lowStockThresholdMilli: 2000,
     ...over,
   });
@@ -44,7 +43,7 @@ describe('auth on every new catalog route', () => {
     ['GET', '/addons', undefined, 'any'],
     ['PATCH', '/addons/1', { priceCentavos: 2000 }, 'owner'],
     ['GET', '/inventory-items', undefined, 'inventory.view'],
-    ['POST', '/inventory-items', { name: 'X', unit: 'kg' }, 'inventory.manage'],
+    ['POST', '/inventory-items', { name: 'X' }, 'inventory.manage'],
     ['PATCH', '/inventory-items/1', { unit: 'g' }, 'inventory.manage'],
     ['POST', '/inventory-items/1/restock', { qtyMilli: 1 }, 'inventory.manage'],
     ['POST', '/inventory-items/1/adjust', { direction: 'add', qtyMilli: 1 }, 'inventory.manage'],
@@ -128,7 +127,7 @@ describe('services (API-8 to API-11)', () => {
 
   it('replaces the soap mapping atomically and new orders deduct it', async () => {
     const a = (await newItem()).body.data;
-    const b = (await newItem({ name: 'Fabcon', unit: 'L' })).body.data;
+    const b = (await newItem({ name: 'Fabcon' })).body.data;
     let res = await call('PUT', '/services/13/consumables', {
       items: [
         { itemId: a.id, qtyMilli: 2000 },
@@ -207,13 +206,12 @@ describe('inventory (API-12 to API-16)', () => {
       isActive: true,
     });
     expect((await newItem({ name: 'detergent' })).status).toBe(409);
-    expect((await newItem({ name: 'X', unit: '  ' })).status).toBe(400);
-    expect((await newItem({ name: 'X', unit: 'g' })).status).toBe(400);
-    expect((await newItem({ name: 'X', unit: 'pc' })).status).toBe(400);
-    // Any case in, stored as kg / L / pcs.
-    expect((await newItem({ name: 'U1', unit: ' l ' })).body.data.unit).toBe('L');
-    expect((await newItem({ name: 'U2', unit: 'KG' })).body.data.unit).toBe('kg');
-    expect((await newItem({ name: 'U3', unit: 'Pcs' })).body.data.unit).toBe('pcs');
+    expect(body.data.unit).toBe('pcs'); // default
+    for (const unit of ['L', 'kg', 'g', ' '])
+      expect((await newItem({ name: 'X', unit })).status).toBe(400);
+    expect((await call('PATCH', `/inventory-items/${body.data.id}`, { unit: 'kg' })).status).toBe(
+      400,
+    );
     expect((await newItem({ name: 'Y', lowStockThresholdMilli: -1 })).status).toBe(400);
     expect((await newItem({ name: 'Z', lowStockThresholdMilli: 0 })).status).toBe(201);
   });
@@ -253,8 +251,15 @@ describe('inventory (API-12 to API-16)', () => {
     expect((await call('POST', '/inventory-items/999/restock', { qtyMilli: 5 })).status).toBe(404);
   });
 
-  it('adjust defaults the note, allows negative stock, and logs the reason', async () => {
+  it('adjust defaults the note, refuses to go below zero, and logs the reason', async () => {
     const a = (await newItem()).body.data;
+    const tooMuch = await call('POST', `/inventory-items/${a.id}/adjust`, {
+      direction: 'deduct',
+      qtyMilli: 1,
+    });
+    expect(tooMuch.status).toBe(409);
+    expect(tooMuch.body.error.code).toBe('INSUFFICIENT_STOCK');
+    await call('POST', `/inventory-items/${a.id}/restock`, { qtyMilli: 3000 });
     const noNote = await call('POST', `/inventory-items/${a.id}/adjust`, {
       direction: 'deduct',
       qtyMilli: 1500,
@@ -292,13 +297,38 @@ describe('inventory (API-12 to API-16)', () => {
       note: 'spilled',
     });
     expect(res.status).toBe(201);
-    expect(res.body.data.item.quantityMilli).toBe(-1500);
+    expect(res.body.data.item.quantityMilli).toBe(1500);
     const mv = t.db.prepare(`SELECT reason, delta_milli AS d, note FROM inventory_movements`).all();
     expect(mv).toEqual([
+      { reason: 'restock', d: 3000, note: null },
       { reason: 'adjustment', d: -1500, note: 'manual adjustment' },
       { reason: 'adjustment', d: 1500, note: 'manual adjustment' },
       { reason: 'adjustment', d: -1500, note: 'spilled' },
     ]);
+  });
+
+  it('edit saves fields and an optional stock change together, or neither', async () => {
+    const a = (await newItem()).body.data;
+    const edit = (body: object) => call('PATCH', `/inventory-items/${a.id}`, body);
+    const stock = (direction: string, qtyMilli: number) => ({ stock: { direction, qtyMilli } });
+
+    expect((await edit({ name: 'Soap' })).body.data).toMatchObject({ quantityMilli: 0 });
+    expect(actions()).toEqual(['item.created', 'item.updated']);
+    expect((await edit({ name: 'Soap 2', ...stock('add', 3000) })).body.data).toMatchObject({
+      name: 'Soap 2',
+      quantityMilli: 3000,
+    });
+    expect((await edit(stock('deduct', 1000))).body.data.quantityMilli).toBe(2000);
+
+    const res = await edit({ name: 'Lost', ...stock('deduct', 2001) });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('INSUFFICIENT_STOCK');
+    expect((await call('GET', '/inventory-items')).body.data[0]).toMatchObject({
+      name: 'Soap 2',
+      quantityMilli: 2000,
+    });
+    expect((await edit(stock('add', 0))).status).toBe(400);
+    expect((await edit(stock('deduct', 2000))).body.data.quantityMilli).toBe(0);
   });
 
   it('delete is soft: hidden, unmapped, history kept, name freed', async () => {

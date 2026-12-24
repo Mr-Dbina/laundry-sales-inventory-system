@@ -166,6 +166,30 @@ export const voidedOrdersCount = (orm: Orm, from: string, to: string) =>
     .where(and(createdIn(from, to), isNotNull(orders.voidedAt)))
     .get()!.n;
 
+/** One row per order created in the range, newest first. Voided orders already hold 0 paid. */
+export const generalReport = (orm: Orm, from: string, to: string) =>
+  orm
+    .select({
+      id: orders.id,
+      customerName: orders.customerName,
+      createdAt: orders.createdAt,
+      serviceName: orders.serviceName,
+      paidCentavos: orders.paidCentavos,
+      voided: sql<number>`${orders.voidedAt} IS NOT NULL`,
+      methods: sql<string | null>`group_concat(DISTINCT ${payments.method})`,
+    })
+    .from(orders)
+    .leftJoin(payments, eq(payments.orderId, orders.id))
+    .where(createdIn(from, to))
+    .groupBy(orders.id)
+    .orderBy(desc(orders.createdAt), desc(orders.id))
+    .all()
+    .map((r) => ({
+      ...r,
+      voided: !!r.voided,
+      methods: r.voided ? [] : (r.methods?.split(',').sort() ?? []),
+    }));
+
 /** API-27. */
 export function paymentsByMethod(orm: Orm, from: string, to: string) {
   const rows = orm

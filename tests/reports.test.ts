@@ -55,6 +55,7 @@ describe('auth on analytics, reports, settings', () => {
     '/analytics/series?period=week',
     '/reports/sales-by-service',
     '/reports/payments-by-method',
+    '/reports/general',
     '/reports/utang',
     '/reports/status-counts',
     '/reports/export/orders.csv',
@@ -221,6 +222,29 @@ describe('reports (API-26 to API-29)', () => {
       owner,
     );
     expect(bad.status).toBe(400);
+  });
+
+  it('general lists each order in the range once, with its methods and total paid', async () => {
+    order('2026-12-14T15:59:00.000Z', 100); // Dec 14 23:59 Manila: outside
+    const a = order('2026-12-15T02:00:00.000Z', 30000, { paid: 30000, name: 'Ana' });
+    payment(a, 10000, 'gcash', '2026-12-15T03:00:00.000Z');
+    payment(a, 10000, 'cash', '2026-12-16T03:00:00.000Z');
+    payment(a, 10000, 'cash', '2026-12-17T03:00:00.000Z');
+    order('2026-12-15T03:00:00.000Z', 5000, { name: 'Ben' });
+    const v = order('2026-12-15T04:00:00.000Z', 5000, { paid: 5000, name: 'Cora' });
+    payment(v, 5000, 'cash', '2026-12-15T04:00:00.000Z');
+    expect((await t.request('POST', `/orders/${v}/void`, undefined, owner)).status).toBe(200);
+    const d = order('2026-12-15T05:00:00.000Z', 5000, { name: 'Deleted' });
+    expect((await t.request('DELETE', `/orders/${d}`, undefined, owner)).status).toBe(200);
+
+    const { data } = await get('/reports/general?from=2026-12-15&to=2026-12-15');
+    const serviceName = 'Wash, dry, fold + soap';
+    expect(data).toMatchObject([
+      { customerName: 'Cora', serviceName, methods: [], paidCentavos: 0, voided: true },
+      { customerName: 'Ben', serviceName, methods: [], paidCentavos: 0, voided: false },
+      { customerName: 'Ana', methods: ['cash', 'gcash'], paidCentavos: 30000, voided: false },
+    ]);
+    expect(data[2].createdAt).toBe('2026-12-15T02:00:00.000Z');
   });
 
   it('utang is oldest first with ageDays; status counts cover every status', async () => {

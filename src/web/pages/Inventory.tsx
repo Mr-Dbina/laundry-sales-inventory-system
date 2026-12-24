@@ -1,6 +1,6 @@
 // SCR-6 Inventory and SCR-7 Item form / FLOW-6.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PackagePlus, Pencil, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { Direction } from '../../shared/pricing';
 import { DataTable } from '../components/DataTable';
@@ -20,7 +20,6 @@ import {
   IconButton,
   Input,
   PageHeader,
-  Select,
   SkeletonRows,
   SubmitButton,
 } from '../components/ui';
@@ -28,10 +27,7 @@ import { api, errorMessage, qk, type Item, type User } from '../lib/api';
 import { can } from '../lib/auth';
 import { milliInput, parseMilli, qty, stockWithLoads } from '../lib/format';
 
-type Modal =
-  { kind: 'item'; item?: Item } | { kind: 'restock' | 'adjust' | 'delete'; item: Item } | null;
-
-const UNITS = ['kg', 'L', 'pcs'].map((u) => ({ value: u, label: u }));
+type Modal = { kind: 'item'; item?: Item } | { kind: 'delete'; item: Item } | null;
 
 const useRefreshItems = () => {
   const qc = useQueryClient();
@@ -109,18 +105,6 @@ export function InventoryPage({ user }: { user: User }) {
                     cell: (i: Item) => (
                       <div className="flex justify-end gap-1">
                         <IconButton
-                          label={`Restock ${i.name}`}
-                          onClick={() => setModal({ kind: 'restock', item: i })}
-                        >
-                          <PackagePlus aria-hidden className="size-4" />
-                        </IconButton>
-                        <IconButton
-                          label={`Adjust ${i.name}`}
-                          onClick={() => setModal({ kind: 'adjust', item: i })}
-                        >
-                          <SlidersHorizontal aria-hidden className="size-4" />
-                        </IconButton>
-                        <IconButton
                           label={`Edit ${i.name}`}
                           onClick={() => setModal({ kind: 'item', item: i })}
                         >
@@ -142,9 +126,6 @@ export function InventoryPage({ user }: { user: User }) {
         />
       )}
       {modal?.kind === 'item' && <ItemForm item={modal.item} onClose={() => setModal(null)} />}
-      {(modal?.kind === 'restock' || modal?.kind === 'adjust') && (
-        <StockForm kind={modal.kind} item={modal.item} onClose={() => setModal(null)} />
-      )}
       {modal?.kind === 'delete' && <DeleteItem item={modal.item} onClose={() => setModal(null)} />}
     </>
   );
@@ -152,24 +133,21 @@ export function InventoryPage({ user }: { user: User }) {
 
 function ItemForm({ item, onClose }: { item?: Item; onClose: () => void }) {
   const [name, setName] = useState(item?.name ?? '');
-  const [unit, setUnit] = useState(item?.unit ?? '');
   const [threshold, setThreshold] = useState(item ? milliInput(item.lowStockThresholdMilli) : '0');
+  const [direction, setDirection] = useState<Direction>('add');
+  const [amount, setAmount] = useState('');
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const refresh = useRefreshItems();
   const toast = useToast();
   const save = useMutation({
-    mutationFn: (lowStockThresholdMilli: number) =>
+    mutationFn: (body: {
+      name: string;
+      lowStockThresholdMilli: number;
+      stock?: { direction: Direction; qtyMilli: number };
+    }) =>
       item
-        ? api('PATCH', `/inventory-items/${item.id}`, {
-            name: name.trim(),
-            unit,
-            lowStockThresholdMilli,
-          })
-        : api('POST', '/inventory-items', {
-            name: name.trim(),
-            unit,
-            lowStockThresholdMilli,
-          }),
+        ? api('PATCH', `/inventory-items/${item.id}`, body)
+        : api('POST', '/inventory-items', body),
     onSuccess: () => {
       refresh();
       toast('Item saved.');
@@ -180,13 +158,24 @@ function ItemForm({ item, onClose }: { item?: Item; onClose: () => void }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const t = parseMilli(threshold);
+    const m = amount.trim() ? parseMilli(amount) : undefined; // blank: stock stays as it is
     const errs = {
       name: name.trim() ? undefined : 'Item name is required.',
-      unit: UNITS.some((u) => u.value === unit) ? undefined : 'Choose kg, L, or pcs.',
       threshold: t === null ? 'Enter 0 or more.' : undefined,
+      amount:
+        m === null || m === 0
+          ? 'Enter a quantity more than zero, or leave it blank.'
+          : item && m && direction === 'deduct' && m > item.quantityMilli
+            ? `Only ${qty(Math.max(item.quantityMilli, 0))} pcs in stock.`
+            : undefined,
     };
     setErrors(errs);
-    if (!errs.name && !errs.unit && !errs.threshold) save.mutate(t!);
+    if (!errs.name && !errs.threshold && !errs.amount)
+      save.mutate({
+        name: name.trim(),
+        lowStockThresholdMilli: t!,
+        stock: m ? { direction, qtyMilli: m } : undefined,
+      });
   };
 
   return (
@@ -217,19 +206,7 @@ function ItemForm({ item, onClose }: { item?: Item; onClose: () => void }) {
             />
           )}
         </Field>
-        <Select
-          label="Unit"
-          options={UNITS}
-          value={unit}
-          onChange={setUnit}
-          placeholder="kg, L, or pcs"
-          error={errors.unit}
-        />
-        <Field
-          label="Low-stock threshold"
-          hint="Whole number, same unit as above."
-          error={errors.threshold}
-        >
+        <Field label="Low-stock threshold" hint="Whole number, in pcs." error={errors.threshold}>
           {(a) => (
             <Input
               {...a}
@@ -239,81 +216,28 @@ function ItemForm({ item, onClose }: { item?: Item; onClose: () => void }) {
             />
           )}
         </Field>
-      </form>
-    </Dialog>
-  );
-}
-
-function StockForm({
-  kind,
-  item,
-  onClose,
-}: {
-  kind: 'restock' | 'adjust';
-  item: Item;
-  onClose: () => void;
-}) {
-  const [amount, setAmount] = useState('');
-  const [direction, setDirection] = useState<Direction>('deduct');
-  const [error, setError] = useState<string>();
-  const refresh = useRefreshItems();
-  const toast = useToast();
-  const restock = kind === 'restock';
-  const save = useMutation({
-    mutationFn: (m: number) =>
-      restock
-        ? api('POST', `/inventory-items/${item.id}/restock`, { qtyMilli: m })
-        : api('POST', `/inventory-items/${item.id}/adjust`, { direction, qtyMilli: m }),
-    onSuccess: () => {
-      refresh();
-      toast(restock ? 'Stock added.' : 'Stock adjusted.');
-      onClose();
-    },
-  });
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const m = parseMilli(amount);
-    if (!m) return setError('Enter a quantity more than zero.');
-    setError(undefined);
-    save.mutate(m);
-  };
-
-  return (
-    <Dialog
-      title={`${restock ? 'Restock' : 'Adjust'} ${item.name}`}
-      onClose={onClose}
-      footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <SubmitButton form="stock" loading={save.isPending}>
-            {restock ? 'Add stock' : 'Save adjustment'}
-          </SubmitButton>
-        </div>
-      }
-    >
-      <form id="stock" onSubmit={submit} noValidate className="flex flex-col gap-4">
-        <p className="text-sm text-muted">
-          Current:{' '}
-          <span className="num text-text">
-            {qty(item.quantityMilli)} {item.unit}
-          </span>
-        </p>
-        {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
-        {!restock && <DirectionToggle value={direction} onChange={setDirection} />}
-        <Field label={`Quantity (${item.unit})`} error={error}>
-          {(a) => (
-            <Input
-              {...a}
-              autoFocus
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => DECIMAL.test(e.target.value) && setAmount(e.target.value)}
-            />
-          )}
-        </Field>
+        {item && (
+          <>
+            <p className="text-sm text-muted">
+              Current stock: <span className="num text-text">{qty(item.quantityMilli)} pcs</span>
+            </p>
+            <DirectionToggle value={direction} onChange={setDirection} />
+            <Field
+              label="Quantity (pcs)"
+              hint="Leave blank to keep the current stock."
+              error={errors.amount}
+            >
+              {(a) => (
+                <Input
+                  {...a}
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => DECIMAL.test(e.target.value) && setAmount(e.target.value)}
+                />
+              )}
+            </Field>
+          </>
+        )}
       </form>
     </Dialog>
   );

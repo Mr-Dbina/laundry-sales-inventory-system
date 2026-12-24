@@ -16,7 +16,7 @@ These need the user (administrator rights, accounts, or the shop PC). Guide them
 
 1. Copy `C:\LaundryTrack` to the shop PC and install it there. Steps: `docs/runbook.md` section 8, "First transfer".
 2. Run `scripts/windows/install-service.ps1` as Administrator: Windows service, 02:00 backup, stay awake. **Never run yet**, so watch for problems.
-3. The owner signs in, changes the default password in Settings → Account, then enters stock through Inventory → Restock.
+3. The owner signs in, changes the default password in Settings → Account, then enters stock through Inventory → Edit.
 4. Online backup: create a Cloudflare R2 bucket and fill `BACKUP_R2_*` in `C:\LaundryTrack\app\.env` (runbook section 5). Until then backups stay on the same PC and Settings → Backup shows "failed".
 5. Optional: remote access with Cloudflare Tunnel + Access, then an uptime monitor (runbook sections 3, 4, 6). The tunnel must point to the port in `.env` (3010), not 3000 as the runbook example shows.
 
@@ -77,7 +77,7 @@ Responses look like `{ success, data, error }`. The web client treats a 401 as "
 - Order and payment rows are never removed. The owner can adjust the price, edit an order with no payments, void an order (money goes to 0, listed as `Owner — ₱0.00` in Reports) or soft-delete it. Neither one returns stock.
 - Contract customers get fixed prices on drop-off services only, matched by customer name (Settings → Contracts). Drop-off is read from the service name.
 - Overpayment is rejected, and the total can never drop below the amount paid.
-- Stock is in thousandths of a unit. One load or soap add-on uses 65 (0.065 pc), so 1 pc is about 15 loads. Stock may go negative so a sale is never blocked.
+- Stock is in thousandths of a unit. One load or soap add-on uses 65 (0.065 pc), so 1 pc is about 15 loads. Stock may go negative so a sale is never blocked, but a manual deduct cannot go below 0. Every item is counted in pcs.
 - Drop-off services include soap, so they reject the Liquid detergent and Fabcon add-ons.
 - One owner account. There is no screen or API to manage staff accounts. The role and permission checks on every endpoint stay.
 - Times are stored in UTC and grouped by Manila day.

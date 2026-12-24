@@ -16,14 +16,29 @@ import {
   cx,
 } from '../components/ui';
 import { api, errorMessage, qk, qs, type OrderSummary, type SalesRow } from '../lib/api';
-import { manilaToday, orderNo, peso, presets } from '../lib/format';
+import { manilaToday, orderNo, peso, presets, shortDate } from '../lib/format';
 
 const TABS = [
   ['sales', 'Sales by service'],
   ['payments', 'Payments by method'],
   ['utang', 'Not paid'],
+  ['general', 'General'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
+
+type GeneralRow = {
+  id: number;
+  customerName: string;
+  createdAt: string;
+  serviceName: string;
+  methods: ('cash' | 'gcash')[];
+  paidCentavos: number;
+  voided: boolean;
+};
+const paidWith = (r: GeneralRow) =>
+  r.voided
+    ? `Owner — ${peso(0)}`
+    : r.methods.map((m) => (m === 'cash' ? 'Cash' : 'GCash')).join(' / ') || 'Not paid';
 
 type Payments = { cashCentavos: number; gcashCentavos: number; totalCentavos: number };
 
@@ -82,7 +97,24 @@ export function ReportsPage() {
     enabled: tab === 'utang',
   });
 
+  const general = useQuery({
+    queryKey: qk.report('general', { from, to }),
+    queryFn: () => api<GeneralRow[]>('GET', `/reports/general${qs({ from, to })}`),
+    enabled: tab === 'general' && !rangeError,
+  });
+
   const exportCsv = () => {
+    if (tab === 'general')
+      return downloadCsv(`general-${from}_${to}.csv`, [
+        ['Name', 'Date', 'Service', 'Payment Method', 'Total Service Payment (PHP)'],
+        ...(general.data ?? []).map((r) => [
+          r.customerName,
+          shortDate(r.createdAt),
+          r.serviceName,
+          paidWith(r),
+          peso(r.paidCentavos).replace(/[₱,]/g, ''),
+        ]),
+      ]);
     if (tab === 'utang')
       return downloadCsv(`not-paid-${manilaToday()}.csv`, [
         ['Order #', 'Customer', 'Phone', 'Balance (PHP)'],
@@ -106,7 +138,7 @@ export function ReportsPage() {
       ? [{ serviceName: `Owner — ${peso(0)}`, orders: sales.data.voidedOrders, salesCentavos: 0 }]
       : []),
   ];
-  const active = { sales, payments, utang }[tab];
+  const active = { sales, payments, utang, general }[tab];
 
   return (
     <>
@@ -217,6 +249,27 @@ export function ReportsPage() {
                 </dl>
               )}
             </Card>
+          )
+        ) : tab === 'general' ? (
+          !general.data?.length ? (
+            <EmptyState message="No orders in this date range." />
+          ) : (
+            <DataTable
+              caption="General"
+              rows={general.data}
+              rowKey={(r) => r.id}
+              columns={[
+                { header: 'Name', primary: true, cell: (r) => r.customerName },
+                { header: 'Date', cell: (r) => shortDate(r.createdAt) },
+                { header: 'Service', cell: (r) => r.serviceName },
+                { header: 'Payment Method', cell: paidWith },
+                {
+                  header: 'Total Service Payment',
+                  align: 'right',
+                  cell: (r) => peso(r.paidCentavos),
+                },
+              ]}
+            />
           )
         ) : !utang.data?.length ? (
           <EmptyState message="No unpaid balances." />

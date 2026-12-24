@@ -1,4 +1,5 @@
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { signed, type Direction } from '../../shared/pricing.js';
 import type { Orm } from '../db/orm.js';
 import {
   addonConsumables,
@@ -11,7 +12,9 @@ import { writeAudit } from './audit.js';
 
 type ItemRow = typeof inventoryItems.$inferSelect;
 export type ItemInput = { name: string; unit: string; lowStockThresholdMilli: number };
-export type ItemPatch = Partial<ItemInput & { isActive: boolean }>;
+export type ItemPatch = Partial<
+  ItemInput & { isActive: boolean; stock: { direction: Direction; qtyMilli: number } }
+>;
 
 // US-14 / FR-16: low when quantity is at or below the threshold.
 export const isLow = (i: Pick<ItemRow, 'quantityMilli' | 'lowStockThresholdMilli'>) =>
@@ -89,8 +92,9 @@ export function createItem(orm: Orm, actorId: number, input: ItemInput) {
   });
 }
 
-/** API-14: archiving keeps service mappings (FAIL-18). */
-export function updateItem(orm: Orm, actorId: number, id: number, patch: ItemPatch) {
+/** API-14: archiving keeps service mappings (FAIL-18). `stock` also moves stock; if that fails,
+ *  the field changes roll back too. */
+export function updateItem(orm: Orm, actorId: number, id: number, { stock, ...patch }: ItemPatch) {
   return orm.transaction((tx) => {
     const t = tx as Orm;
     const before = getItem(t, id);
@@ -104,7 +108,9 @@ export function updateItem(orm: Orm, actorId: number, id: number, patch: ItemPat
       .returning()
       .get()!;
     writeAudit(t, actorId, 'item.updated', 'item', id, { old: toItem(before), new: toItem(after) });
-    return toItem(after);
+    if (!stock) return toItem(after);
+    const delta = signed(stock.direction, stock.qtyMilli);
+    return moveStock(t, actorId, id, 'adjustment', delta, 'manual adjustment').item;
   });
 }
 
@@ -125,8 +131,8 @@ export function deleteItem(orm: Orm, actorId: number, id: number) {
   });
 }
 
-/** API-15 / API-16: movement, quantity, and audit in one transaction. Stock may go negative
- *  (A14). */
+/** API-15 / API-16: movement, quantity, and audit in one transaction. Sales may take
+ *  stock below zero (A14), a manual deduct may not. */
 export function moveStock(
   orm: Orm,
   actorId: number,
@@ -137,7 +143,14 @@ export function moveStock(
 ) {
   return orm.transaction((tx) => {
     const t = tx as Orm;
-    getItem(t, id);
+    const before = getItem(t, id);
+    if (deltaMilli < 0 && before.quantityMilli + deltaMilli < 0)
+      throw new AppError(
+        'INSUFFICIENT_STOCK',
+        409,
+        'You cannot deduct more than the current stock.',
+        [{ quantityMilli: before.quantityMilli }],
+      );
     const now = new Date().toISOString();
     const after = t
       .update(inventoryItems)

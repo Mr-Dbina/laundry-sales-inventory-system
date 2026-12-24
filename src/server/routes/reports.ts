@@ -8,6 +8,7 @@ import { requirePermission } from '../middleware/auth.js';
 import { parseValue } from '../middleware/validate.js';
 import {
   dashboardSummary,
+  generalReport,
   ordersForExport,
   paymentsByMethod,
   paymentsForExport,
@@ -57,6 +58,11 @@ export function reportRoutes(orm: Orm) {
     const { from, to } = parseValue(rangeQuery, c.req.query());
     const voidedOrders = voidedOrdersCount(orm, from, to);
     return c.json(ok({ from, to, rows: salesByService(orm, from, to), voidedOrders }));
+  });
+
+  app.get('/reports/general', (c) => {
+    const { from, to } = parseValue(rangeQuery, c.req.query());
+    return c.json(ok(generalReport(orm, from, to)));
   });
 
   app.get('/reports/payments-by-method', (c) => {
