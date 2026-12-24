@@ -1,5 +1,6 @@
 // FLOW-3 payment, FLOW-5 adjustment, owner edit (API-21). Small centered modals (CMP-6).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Ban, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
   addonFitsService,
@@ -10,6 +11,7 @@ import {
   type Contract,
   type Direction,
 } from '../../shared/pricing';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Dialog } from '../components/Dialog';
 import { useToast } from '../components/Toast';
 import {
@@ -249,12 +251,14 @@ export function AdjustModal({ order, onClose }: { order: Order; onClose: () => v
 const CONFIRM = {
   void: {
     title: 'Void',
+    icon: Ban,
     button: 'Void order',
     done: 'Order voided.',
     text: 'Total, paid and balance become ₱0.00, and Reports lists it under Owner. The stock it used stays deducted. This cannot be undone.',
   },
   delete: {
     title: 'Delete',
+    icon: Trash2,
     button: 'Delete order',
     done: 'Order deleted.',
     text: 'It disappears from Orders, the Dashboard and Reports, with its payments. The stock it used stays deducted. This cannot be undone.',
@@ -293,31 +297,21 @@ export function ConfirmOrderModal({
     },
   });
   return (
-    <Dialog
+    <ConfirmDialog
       title={`${t.title} ${orderNo(order.id)}?`}
+      subject={order.customerName}
+      confirmLabel={t.button}
+      icon={t.icon}
+      run={run}
       onClose={onClose}
-      footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="danger" loading={run.isPending} onClick={() => run.mutate()}>
-            {t.button}
-          </Button>
-        </div>
-      }
     >
-      <div className="flex flex-col gap-3">
-        {run.isError && <Alert>{errorMessage(run.error)}</Alert>}
-        <p className="font-semibold break-words">{order.customerName}</p>
-        {order.paidCentavos > 0 && (
-          <Alert tone="warning">
-            {peso(order.paidCentavos)} is already paid. It will no longer count in Reports.
-          </Alert>
-        )}
-        <p>{t.text}</p>
-      </div>
-    </Dialog>
+      {order.paidCentavos > 0 && (
+        <Alert tone="warning">
+          {peso(order.paidCentavos)} is already paid. It will no longer count in Reports.
+        </Alert>
+      )}
+      <p>{t.text}</p>
+    </ConfirmDialog>
   );
 }
 

@@ -170,8 +170,10 @@ describe('SEC-8 access control', () => {
       ['GET', '/analytics/summary'],
       ['GET', '/analytics/series'],
       ['GET', '/reports/utang'],
-      ['GET', '/reports/export/orders.csv'],
-      ['GET', '/reports/export/payments.csv'],
+      ['GET', '/reports/export/orders.pdf'],
+      ['GET', '/reports/export/payments.pdf'],
+      ['GET', '/reports/export/general.pdf'],
+      ['GET', '/reports/export/not-paid.pdf'],
     ];
     for (const [method, path] of routes)
       expect(

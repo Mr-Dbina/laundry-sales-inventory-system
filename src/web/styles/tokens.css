@@ -21,6 +21,7 @@
   --ok: #38c47c;
   --wn: #f59e0b;
   --er: #ef5b5b;
+  --on-danger: #1a2236;
   --bl: #5bb0e0;
   --overlay: rgb(0 0 0 / 0.55);
   /* Dashboard charts, from the owner's mock. --c1 is also the sales line. */
@@ -44,6 +45,7 @@
   --ok: #12803f;
   --wn: #a15c07;
   --er: #c62d2d;
+  --on-danger: #ffffff;
   --bl: #1b6fa3;
   --overlay: rgb(20 30 60 / 0.3);
   --c2: #ffcc00;

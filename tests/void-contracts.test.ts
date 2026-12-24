@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migrateDown, migrateUp } from '../src/server/db/migrate';
 import { customerPriceCentavos, isDropOff } from '../src/shared/pricing';
-import { OWNER_PASSWORD, setupApp, STAFF_PASSWORD } from './helpers';
+import { OWNER_PASSWORD, setupApp, STAFF_PASSWORD, pdfText } from './helpers';
 
 // Service 13 = "Drop-off: standard wash" ₱220, 14 = "Drop-off: superwash" ₱235, 16 = self-service ₱160.
 let t: Awaited<ReturnType<typeof setupApp>>;
@@ -73,14 +73,14 @@ describe('void order', () => {
     expect(await ids('unpaid')).toEqual([]);
     expect(await ids('partial')).toEqual([sold.id]);
 
-    const csv = await (
-      await t.request('GET', '/reports/export/orders.csv', undefined, owner)
-    ).text();
-    expect(csv).toContain('Aling Nena,,Owner,0.00,0.00,0.00');
-    const pcsv = await (
-      await t.request('GET', '/reports/export/payments.csv', undefined, owner)
-    ).text();
-    expect(pcsv).not.toContain('Aling Nena');
+    const orders = await pdfText(
+      await t.request('GET', '/reports/export/orders.pdf', undefined, owner),
+    );
+    expect(orders).toMatch(/Aling Nena\n+Owner\n0\.00\n0\.00\n0\.00/);
+    const pays = await pdfText(
+      await t.request('GET', '/reports/export/payments.pdf', undefined, owner),
+    );
+    expect(pays).not.toContain('Aling Nena');
   });
 
   it('works on a paid order, once, then locks its money but not its status', async () => {

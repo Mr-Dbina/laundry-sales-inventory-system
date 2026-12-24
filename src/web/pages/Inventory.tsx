@@ -4,6 +4,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { Direction } from '../../shared/pricing';
 import { DataTable } from '../components/DataTable';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Dialog } from '../components/Dialog';
 import { usePageTitle } from '../components/Layout';
 import { useToast } from '../components/Toast';
@@ -256,25 +257,17 @@ function DeleteItem({ item, onClose }: { item: Item; onClose: () => void }) {
     },
   });
   return (
-    <Dialog
-      title={`Delete ${item.name}?`}
+    <ConfirmDialog
+      title="Delete item?"
+      subject={item.name}
+      confirmLabel="Delete item"
+      run={del}
       onClose={onClose}
-      footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="danger" loading={del.isPending} onClick={() => del.mutate()}>
-            Delete item
-          </Button>
-        </div>
-      }
     >
-      {del.isError && <Alert>{errorMessage(del.error)}</Alert>}
       <p>
         It disappears from Inventory and Soap mapping and is no longer deducted. Past orders keep
-        their history.
+        their history. This cannot be undone.
       </p>
-    </Dialog>
+    </ConfirmDialog>
   );
 }

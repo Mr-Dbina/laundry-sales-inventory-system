@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { OWNER_PASSWORD, setupApp, STAFF_PASSWORD } from './helpers';
+import { OWNER_PASSWORD, pdfText, setupApp, STAFF_PASSWORD } from './helpers';
 
 let t: Awaited<ReturnType<typeof setupApp>>;
 let owner: string;
@@ -58,8 +58,10 @@ describe('auth on analytics, reports, settings', () => {
     '/reports/general',
     '/reports/utang',
     '/reports/status-counts',
-    '/reports/export/orders.csv',
-    '/reports/export/payments.csv',
+    '/reports/export/orders.pdf',
+    '/reports/export/payments.pdf',
+    '/reports/export/general.pdf',
+    '/reports/export/not-paid.pdf',
   ];
   it.each(analytics)(
     'GET %s: 401 anonymous, 403 staff without analytics.view, 200 owner',
@@ -262,66 +264,63 @@ describe('reports (API-26 to API-29)', () => {
   });
 });
 
-describe('CSV exports (API-30, API-31)', () => {
-  it('TEST-22: BOM, CRLF, quoting, and formula injection neutralized', async () => {
-    const id = order('2026-12-14T16:30:00.000Z', 88200, { name: "=CMD|' /C calc'!A0" });
-    order('2026-12-15T02:00:00.000Z', 1000, { name: 'Cruz, "Ana"' });
-    order('2026-12-15T03:00:00.000Z', 1000, { name: '+639171234567' });
-    order('2026-12-15T04:00:00.000Z', 1000, { name: '-2+3' });
-    order('2026-12-15T05:00:00.000Z', 1000, { name: '@SUM(A1)' });
+describe('PDF exports (API-30, API-31, API-39, API-40)', () => {
+  const pdf = (path: string) => t.request('GET', `/reports/export/${path}`, undefined, owner);
+
+  it('orders and payments download as PDF tables with names kept as typed', async () => {
+    const id = order('2026-12-14T16:30:00.000Z', 88200, { name: '=Peña (Ana)' });
     payment(id, 50000, 'gcash', '2026-12-15T01:00:00.000Z');
+    order('2026-12-16T02:00:00.000Z', 1000, { name: 'Outside' });
 
-    const res = await t.request(
-      'GET',
-      '/reports/export/orders.csv?from=2026-12-15&to=2026-12-15',
-      undefined,
-      owner,
-    );
-    expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    const res = await pdf('orders.pdf?from=2026-12-15&to=2026-12-15');
+    expect(res.headers.get('content-type')).toBe('application/pdf');
     expect(res.headers.get('content-disposition')).toBe(
-      'attachment; filename="orders-2026-12-15_2026-12-15.csv"',
+      'attachment; filename="orders-2026-12-15_2026-12-15.pdf"',
     );
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
-    const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
-    expect(text.startsWith('\uFEFFOrder #,')).toBe(true);
-    const lines = text.slice(1).split('\r\n');
-    expect(lines).toHaveLength(7); // header + 5 rows + trailing empty
-    expect(text.replace(/\r\n/g, '')).not.toContain('\n');
-    expect(lines[1]).toBe(
-      `${id},2026-12-15 00:30,'=CMD|' /C calc'!A0,,"Wash, dry, fold + soap",882.00,0.00,882.00,received,`,
-    );
-    expect(lines[2]).toContain('"Cruz, ""Ana"""');
-    expect(lines[3]).toContain(",'+639171234567,");
-    expect(lines[4]).toContain(",'-2+3,");
-    expect(lines[5]).toContain(",'@SUM(A1),");
+    const text = await pdfText(res);
+    for (const s of ['Order #', '2026-12-15 00:30', '=Peña (Ana)', '882.00', 'Received'])
+      expect(text).toContain(s);
+    expect(text).not.toContain('Outside');
 
-    const pay = await t.request(
-      'GET',
-      '/reports/export/payments.csv?from=2026-12-15&to=2026-12-15',
-      undefined,
-      owner,
-    );
+    const pay = await pdf('payments.pdf?from=2026-12-15&to=2026-12-15');
     expect(pay.headers.get('content-disposition')).toBe(
-      'attachment; filename="payments-2026-12-15_2026-12-15.csv"',
+      'attachment; filename="payments-2026-12-15_2026-12-15.pdf"',
     );
-    const ptext = await pay.text();
-    expect(ptext.split('\r\n')[1]).toBe(
-      `1,${id},2026-12-15 09:00,'=CMD|' /C calc'!A0,gcash,500.00,Owner`,
-    );
+    const ptext = await pdfText(pay);
+    for (const s of ['2026-12-15 09:00', '=Peña (Ana)', 'GCash', '500.00'])
+      expect(ptext).toContain(s);
   });
 
-  it('an empty range exports only the header', async () => {
-    const res = await t.request(
-      'GET',
-      '/reports/export/payments.csv?from=2020-01-01&to=2020-01-02',
-      undefined,
-      owner,
-    );
-    const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await res.arrayBuffer());
-    expect(text).toBe(
-      '\uFEFFPayment #,Order #,Paid (Manila),Customer,Method,Amount (PHP),Recorded by\r\n',
-    );
+  it('general and not paid export the same rows as their tabs', async () => {
+    const a = order('2026-12-15T02:00:00.000Z', 30000, { paid: 30000, name: 'Ana' });
+    payment(a, 10000, 'gcash', '2026-12-15T03:00:00.000Z');
+    payment(a, 20000, 'cash', '2026-12-15T03:00:00.000Z');
+    order('2026-12-15T03:00:00.000Z', 5000, { name: 'Ben' });
+    const general = await pdfText(await pdf('general.pdf?from=2026-12-15&to=2026-12-15'));
+    for (const s of ['Ana', 'Cash / GCash', '300.00', 'Ben', 'Not paid'])
+      expect(general).toContain(s);
+    const res = await pdf('not-paid.pdf');
+    expect(res.headers.get('content-disposition')).toMatch(/not-paid-\d{4}-\d\d-\d\d\.pdf/);
+    const unpaid = await pdfText(res);
+    expect(unpaid).toContain('Ben');
+    expect(unpaid).toContain('50.00');
+    expect(unpaid).not.toContain('Ana');
+  });
+
+  it('long tables continue on new pages with the header repeated and no row lost', async () => {
+    for (let i = 0; i < 80; i++)
+      order('2026-12-15T02:00:00.000Z', 1000, { name: `Customer-${i}.` });
+    const text = await pdfText(await pdf('orders.pdf?from=2026-12-15&to=2026-12-15'));
+    const pages = Number(/Page 1 of (\d+)/.exec(text)![1]);
+    expect(pages).toBeGreaterThan(1);
+    expect(text.split('Order #')).toHaveLength(pages + 1);
+    for (let i = 0; i < 80; i++) expect(text).toContain(`Customer-${i}.`);
+  });
+
+  it('an empty range still gives a readable file', async () => {
+    const text = await pdfText(await pdf('payments.pdf?from=2020-01-01&to=2020-01-02'));
+    expect(text).toContain('Payment #');
+    expect(text).toContain('No records.');
   });
 });
 

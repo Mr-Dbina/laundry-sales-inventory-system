@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Dialog } from '../components/Dialog';
 import { usePageTitle } from '../components/Layout';
 import { useToast } from '../components/Toast';
@@ -394,26 +395,18 @@ function RemoveContract({ contract, onClose }: { contract: Contract; onClose: ()
     },
   });
   return (
-    <Dialog
+    <ConfirmDialog
       title="Remove contract?"
+      subject={contract.customerName}
+      confirmLabel="Remove contract"
+      run={remove}
       onClose={onClose}
-      footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
-            Remove contract
-          </Button>
-        </div>
-      }
     >
-      {remove.isError && <Alert>{errorMessage(remove.error)}</Alert>}
-      <p className="break-words">
-        New orders for {contract.customerName} will use shop prices. Past orders keep their saved
-        prices.
+      <p>
+        New orders for this customer will use shop prices. Past orders keep their saved prices. This
+        cannot be undone.
       </p>
-    </Dialog>
+    </ConfirmDialog>
   );
 }
 
@@ -587,7 +580,7 @@ function MappingEditor({ target, items }: { target: Target; items: Item[] }) {
                 )}
               </Field>
               <Button
-                variant="ghost"
+                variant="danger"
                 className="mt-6 min-w-11 px-0"
                 onClick={() => setRows((x) => x.filter((_, j) => j !== i))}
                 aria-label={`Remove row ${i + 1}`}

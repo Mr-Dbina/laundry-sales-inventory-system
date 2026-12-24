@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -72,4 +73,20 @@ export async function setupApp(
     rmSync(dir, { recursive: true, force: true });
   };
   return { app, db, request, login, setPermissions, cleanup };
+}
+
+/** Text of a pdfkit PDF, one drawn line per line (pdfkit writes WinAnsi text as hex strings). */
+export async function pdfText(res: Response): Promise<string> {
+  const raw = Buffer.from(await res.arrayBuffer());
+  if (!raw.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new Error('not a PDF');
+  let text = '';
+  for (const m of raw.toString('latin1').matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+    const page = inflateSync(Buffer.from(m[1]!, 'latin1')).toString('latin1');
+    for (const [, tj] of page.matchAll(/\[([^\]]*)\] TJ/g))
+      text +=
+        [...tj!.matchAll(/<([0-9a-f]*)>/g)]
+          .map((h) => Buffer.from(h[1]!, 'hex').toString('latin1'))
+          .join('') + '\n';
+  }
+  return text;
 }

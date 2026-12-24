@@ -29,7 +29,7 @@ The user's last message was cut off ("so the ai can..."), so ask what they want 
 |          | Project (development)                        | Install (goes to the shop)                                     |
 | -------- | -------------------------------------------- | -------------------------------------------------------------- |
 | Folder   | `C:\projects\laundry-sales-inventory-system` | `C:\LaundryTrack\app`                                          |
-| Database | `data\laundry.db`, 10 test orders            | `C:\LaundryTrack\data\laundry.db`, no orders, soaps at 0 stock |
+| Database | `data\laundry.db`, orders cleared 2026-12-25 | `C:\LaundryTrack\data\laundry.db`, no orders, soaps at 0 stock |
 | Accounts | `admin`, `maria`                             | `admin` with the default password from `.env.example`          |
 | Port     | set when started                             | 3010, in `.env`                                                |
 

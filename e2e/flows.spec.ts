@@ -443,6 +443,19 @@ test('Dashboard and reports render with data', async ({ page }) => {
   ]);
   await expect(page.getByRole('row', { name: /Maria Santos/ })).toContainText('Cash');
   await page.screenshot({ path: 'test-results/screens/reports-general.png' });
+  for (const [tab, file] of [
+    ['General', 'general'],
+    ['Not paid', 'not-paid'],
+    ['Payments by method', 'payments'],
+    ['Sales by service', 'orders'],
+  ]) {
+    await page.getByRole('tab', { name: tab }).click();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export file' }).click();
+    const d = await download;
+    expect(d.suggestedFilename()).toMatch(new RegExp(`^${file}-.*\\.pdf$`));
+    await d.saveAs(`test-results/exports/${file}.pdf`);
+  }
 
   // Staff management is gone, also for the owner.
   await expect(page.getByRole('link', { name: 'Staff' })).toHaveCount(0);
@@ -469,7 +482,10 @@ test('Sidebar theme toggle and inventory delete', async ({ page }) => {
 
   await expect(page.getByLabel('Show archived')).toHaveCount(0);
   await page.getByRole('button', { name: 'Delete Ariel powder' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Delete Ariel powder?' });
+  const dialog = page.getByRole('dialog', { name: 'Delete item?' });
+  await expect(dialog.getByText('Ariel powder')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.screenshot({ path: 'test-results/screens/delete-item.png' });
   await dialog.getByRole('button', { name: 'Delete item' }).click();
   await expect(page.getByText('Item deleted.')).toBeVisible();
   await expect(page.getByText('No items yet. Add the soaps you use.')).toBeVisible();

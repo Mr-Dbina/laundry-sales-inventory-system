@@ -1,6 +1,6 @@
 // SCR-5 / FLOW-3–5.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Trash2 } from 'lucide-react';
+import { ArrowLeft, Ban, Check, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -215,6 +215,7 @@ export function OrderDetailPage({ user }: { user: User }) {
                     Edit order
                   </Button>
                   <Button variant="danger" onClick={() => setModal('void')}>
+                    <Ban aria-hidden className="size-4" />
                     Void
                   </Button>
                 </>

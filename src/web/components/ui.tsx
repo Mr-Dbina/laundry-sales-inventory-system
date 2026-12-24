@@ -37,12 +37,13 @@ import { useOnline } from '../lib/net';
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
 // ---- CMP-1 Buttons ----
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-solid';
 const variants: Record<Variant, string> = {
   primary: 'bg-accent-solid text-on-accent hover:bg-accent-solid-hover',
   secondary: 'border border-border bg-surface text-text hover:bg-surface-2',
   ghost: 'text-text hover:bg-surface-2',
-  danger: 'border border-danger text-danger-text hover:bg-surface-2',
+  danger: 'border border-danger text-danger-text hover:bg-danger hover:text-on-danger',
+  'danger-solid': 'bg-danger text-on-danger hover:bg-danger/85',
 };
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {

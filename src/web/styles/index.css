@@ -18,6 +18,7 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-danger-text: var(--danger-text);
+  --color-on-danger: var(--on-danger);
   --color-overlay: var(--overlay);
   --color-info: var(--bl);
   --color-gold: var(--gold);

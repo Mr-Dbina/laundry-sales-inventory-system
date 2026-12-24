@@ -28,8 +28,11 @@ export function Dialog({
     const d = ref.current!;
     const trigger = document.activeElement as HTMLElement | null;
     d.showModal();
-    // showModal focuses the Close button; forms start on their first typing field instead.
-    d.querySelector<HTMLElement>('input:not([type=radio]), select, textarea')?.focus();
+    // showModal focuses the Close button; forms start on their first typing field instead,
+    // confirmations on Cancel.
+    d.querySelector<HTMLElement>(
+      'input:not([type=radio]), select, textarea, [data-autofocus]',
+    )?.focus();
     const onCancel = (e: Event) => {
       e.preventDefault();
       close.current();

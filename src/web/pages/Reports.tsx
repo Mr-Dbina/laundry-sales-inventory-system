@@ -42,22 +42,6 @@ const paidWith = (r: GeneralRow) =>
 
 type Payments = { cashCentavos: number; gcashCentavos: number; totalCentavos: number };
 
-// Same rules as the server CSV: quote every cell, neutralize = + - @ (formula injection).
-function downloadCsv(name: string, rows: (string | number)[][]) {
-  const cell = (v: string | number) => {
-    const s = String(v);
-    return `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
-  };
-  const blob = new Blob([`\uFEFF${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`], {
-    type: 'text/csv;charset=utf-8',
-  });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
 export function ReportsPage() {
   usePageTitle('Reports');
   const [params, setParams] = useSearchParams();
@@ -103,31 +87,13 @@ export function ReportsPage() {
     enabled: tab === 'general' && !rangeError,
   });
 
-  const exportCsv = () => {
-    if (tab === 'general')
-      return downloadCsv(`general-${from}_${to}.csv`, [
-        ['Name', 'Date', 'Service', 'Payment Method', 'Total Service Payment (PHP)'],
-        ...(general.data ?? []).map((r) => [
-          r.customerName,
-          shortDate(r.createdAt),
-          r.serviceName,
-          paidWith(r),
-          peso(r.paidCentavos).replace(/[₱,]/g, ''),
-        ]),
-      ]);
-    if (tab === 'utang')
-      return downloadCsv(`not-paid-${manilaToday()}.csv`, [
-        ['Order #', 'Customer', 'Phone', 'Balance (PHP)'],
-        ...(utang.data ?? []).map((o) => [
-          o.id,
-          o.customerName,
-          o.phone ?? '',
-          peso(o.balanceCentavos).replace(/[₱,]/g, ''),
-        ]),
-      ]);
-    // Server CSVs (API-30/31): orders for sales, payments for payments.
+  // Every tab downloads a PDF table built by the server (API-30/31/39/40).
+  const exportFile = () => {
+    const name = { sales: 'orders', payments: 'payments', utang: 'not-paid', general: 'general' }[
+      tab
+    ];
     window.location.assign(
-      `/api/v1/reports/export/${tab === 'sales' ? 'orders' : 'payments'}.csv${qs({ from, to })}`,
+      `/api/v1/reports/export/${name}.pdf${tab === 'utang' ? '' : qs({ from, to })}`,
     );
   };
 
@@ -201,9 +167,9 @@ export function ReportsPage() {
       </div>
 
       <div className="mb-4 flex justify-end">
-        <Button onClick={exportCsv} disabled={!!rangeError && tab !== 'utang'}>
+        <Button onClick={exportFile} disabled={!!rangeError && tab !== 'utang'}>
           <Download aria-hidden className="size-4" />
-          Export CSV
+          Export file
         </Button>
       </div>
 

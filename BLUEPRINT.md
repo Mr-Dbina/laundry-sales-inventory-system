@@ -41,6 +41,7 @@ Offline-first laundry shop sales tracker. This file is the brain of the app: pro
 | A11 | Constraint | Sale date = order creation date; cash collected = payment date; they are reported separately | 1, 2, 4 | Mixing them would distort the graph |
 | A29 | Resolved (2026-12-25) | Owner: supersedes A12. The owner can void an order (own laundry: total, paid and balance become 0, stock stays deducted, payments no longer count, Reports shows `Owner — ₱0.00`) and soft-delete an order (`orders.deleted_at`; stock stays deducted). Both are final. Price and stock adjustments take a direction (`add` or `deduct`) and a positive number. Contract customers (Settings > Contracts) get fixed prices on drop-off services only, matched by customer name; orders keep their price snapshot. MIG-19 (0019) | 1, 2, 3, 4 | A wrong void or delete needs a database fix |
 | A30 | Resolved (2026-12-25) | Owner: every inventory item is counted in pcs only (supersedes the units in A24). Restock and Adjust merged into the Edit item form (`PATCH /inventory-items/:id` takes an optional `stock: { direction, qtyMilli }`, saved in one transaction). A manual deduct cannot go below 0; sales still can (A14). Reports has a General tab (`GET /reports/general?from&to`): one row per order created in the range with name, date, service, payment methods and total paid; voided orders show `Owner — ₱0.00` | 1, 2, 3, 4 | — |
+| A31 | Resolved (2026-12-25) | Owner: Reports exports are PDF tables, not CSV, on all four tabs; the button says Export file. The server builds them with pdfkit (`src/server/lib/pdf.ts`). Every delete, remove and void uses the shared `ConfirmDialog` | 1, 2, 3 | The built-in PDF font has no ₱ or emoji, so amounts are labelled PHP |
 | A12 | Superseded by A29 | No cancellation, void, or refund. Owner-only price adjustments and owner-only edits of unpaid orders | 1, 2, 4 | Money corrections need another mechanism |
 | A13 | Assumption | Orders store a price snapshot; later rate changes never alter history | 2, 4 | Reports would change retroactively |
 | A14 | Assumption | Negative stock is allowed so sales never block; owner sees a warning | 1, 2 | Stock count can go below zero |
@@ -110,7 +111,7 @@ LaundryTrack is a sales tracker for one laundry shop. Staff create an order at t
 - Inventory: editable items and units, per-item low-stock threshold, restock, manual adjustment, automatic deduction per service
 - Owner-only low-stock warning
 - Dashboard: KPIs, Week / Month / Year sales line graph with previous-period delta, active orders, recent orders
-- Reports: sales by service, payments by method, utang list, status counts, CSV export
+- Reports: sales by service, payments by method, utang list, status counts, PDF export
 - Nightly SQLite backup to Cloudflare R2
 - Remote access through Cloudflare Tunnel with Cloudflare Access
 
@@ -287,10 +288,10 @@ Give the shop one offline-capable record of every sale, payment, and stock movem
   - [ ] Given a selected period, then the delta vs the previous period is shown as percent and direction.
 - **Edge cases:** no data; one day only; month ending on the 28th; timezone boundary at midnight.
 
-**US-17 (P0):** As the owner, I want reports and CSV exports, so that I can review sales by service and method and chase utang.
+**US-17 (P0):** As the owner, I want reports and PDF exports, so that I can review sales by service and method and chase utang.
 - **Acceptance criteria:**
   - [ ] Given a date range, then sales by service and payments by method reflect only that range.
-  - [ ] Given Export, then a CSV downloads with UTF-8 BOM and no formula injection.
+  - [ ] Given Export, then the active tab downloads as a PDF table.
   - [ ] Given the utang report, then each order shows name, order number, balance, and age in days.
 - **Edge cases:** empty range; very large range; names with commas or quotes.
 
@@ -330,7 +331,7 @@ Give the shop one offline-capable record of every sale, payment, and stock movem
 | FR-17 | The system shall show on the dashboard: sales, orders and customers today, orders per service, unpaid/paid and unclaimed/claimed orders, low stock | P0 | US-16 |
 | FR-18 | The system shall show a sales line graph with Week, Month (5 buckets), and Year views plus previous-period delta | P0 | US-16 |
 | FR-19 | The system shall provide reports by service, by payment method, utang aging, and status counts | P0 | US-17 |
-| FR-20 | The system shall export orders and payments as CSV | P0 | US-17 |
+| FR-20 | The system shall export every report tab as a PDF table | P0 | US-17 |
 | FR-21 | The system shall enforce permissions on every endpoint, not only in the UI | P0 | US-2, US-8 |
 | FR-22 | The system shall operate with no internet on the store PC | P0 | US-18 |
 | FR-23 | The system shall back up the database nightly to R2 and expose the last backup result | P0 | US-19 |
@@ -457,7 +458,7 @@ Full screen-by-screen detail is in Doc 3. Summary:
 | SCR-5 | Order detail | Full record, payments, adjustments | Staff |
 | SCR-6 | Inventory | Stock list; icon actions restock, adjust, edit, delete | Staff with inventory.view |
 | SCR-7 | Item form | Create/edit item | Owner / inventory.manage |
-| SCR-8 | Reports | Sales and not-paid (utang) analysis, CSV | Owner / analytics |
+| SCR-8 | Reports | Sales and not-paid (utang) analysis, PDF export | Owner / analytics |
 | SCR-10 | Settings | Services, soap mapping, backup (theme toggle is in the sidebar) | Owner |
 | SCR-11 | 404 | Safe recovery | Public |
 
@@ -817,10 +818,10 @@ Full table definitions and SQL are in Doc 4.
 - `GET /reports/utang` → orders with balance > 0, sorted oldest first, with ageDays
 - `GET /reports/status-counts` → counts per status
 
-**API-30–31: CSV exports**
-- `GET /reports/export/orders.csv?from&to` and `GET /reports/export/payments.csv?from&to`
-- `Content-Type: text/csv; charset=utf-8`; UTF-8 BOM; CRLF; cells beginning with `= + - @` prefixed with `'`
-- Filename `orders-YYYY-MM-DD_YYYY-MM-DD.csv`
+**API-30, 31, 39, 40: PDF exports**
+- `GET /reports/export/{orders,payments,general}.pdf?from&to` and `GET /reports/export/not-paid.pdf`
+- `Content-Type: application/pdf`; A4 landscape table, header repeated on each page, page numbers
+- Filename `orders-YYYY-MM-DD_YYYY-MM-DD.pdf`; Not paid uses today's date: `not-paid-YYYY-MM-DD.pdf`
 
 **API-32–33: Settings**
 - `GET /settings` — shop name, address line, phone, receipt footer unused, backup status
@@ -862,8 +863,10 @@ Full table definitions and SQL are in Doc 4.
 | API-27 | GET | /reports/payments-by-method | Yes | analytics.view | Report |
 | API-28 | GET | /reports/utang | Yes | analytics.view | Utang list |
 | API-29 | GET | /reports/status-counts | Yes | analytics.view | Status counts |
-| API-30 | GET | /reports/export/orders.csv | Yes | analytics.view | CSV |
-| API-31 | GET | /reports/export/payments.csv | Yes | analytics.view | CSV |
+| API-30 | GET | /reports/export/orders.pdf | Yes | analytics.view | PDF |
+| API-31 | GET | /reports/export/payments.pdf | Yes | analytics.view | PDF |
+| API-39 | GET | /reports/export/general.pdf | Yes | analytics.view | PDF |
+| API-40 | GET | /reports/export/not-paid.pdf | Yes | analytics.view | PDF |
 | API-32 | GET | /settings | Yes | Owner | Read settings |
 | API-33 | PATCH | /settings | Yes | Owner | Update settings |
 | API-34 | GET | /health | No | Public | Health check |
@@ -972,7 +975,7 @@ N/A: no uploads in v1. Logo is a text name only.
 | TEST-19 | Month series 5 buckets, W5 partial | US-16, API-25 | Unit |
 | TEST-20 | Year series 12 months | US-16, API-25 | Unit |
 | TEST-21 | Manila midnight boundary grouping | NFR-1, A3 | Integration |
-| TEST-22 | CSV formula injection neutralized | US-17, API-30 | Integration |
+| TEST-22 | PDF exports hold every row; header repeats on each page | US-17, API-30 | Integration |
 | TEST-23 | Backup produces openable snapshot | US-19 | Script |
 | TEST-24 | Restore drill reads latest order | US-19 | Manual/script |
 
@@ -1163,7 +1166,7 @@ See G.2. A8 (seed rates) and A9 (soap mapping) are pre-launch tasks, not blocker
 | SCR-5 | Order detail | Full record and actions | Logged in | US-6–US-10 |
 | SCR-6 | Inventory | Stock list and actions | inventory.view | US-11–US-14 |
 | SCR-7 | Item form | Create/edit item | inventory.manage | US-11 |
-| SCR-8 | Reports | Analysis and CSV | analytics.view | US-17 |
+| SCR-8 | Reports | Analysis and PDF export | analytics.view | US-17 |
 | SCR-10 | Settings | Services, mapping, shop, backup | Owner | US-15 |
 | SCR-11 | 404 | Safe recovery | Public | — |
 
@@ -1302,7 +1305,7 @@ System
 | No permission 403 | Message and link to Orders | SCR-11 |
 | Slow load | Skeletons matching layout | All lists |
 | Duplicate submit | Buttons disabled while pending | All forms |
-| Destructive action | Outlined danger button, then a confirm dialog (void, delete) | — |
+| Destructive action | Outlined danger button (fills red on hover), then `ConfirmDialog`: icon, name of the record, warning, solid red confirm; Cancel is focused first (void, delete, remove) | — |
 | Browser back / refresh | State restored from URL and server | All |
 | Two staff edit same order | Last valid write wins; stale status returns 409 | Order detail |
 | Low stock | Amber badge; Dashboard count | Inventory, Dashboard |
@@ -1461,10 +1464,10 @@ System
 ### SCR-8: Reports
 - **Purpose:** detailed sales, payments, and utang.
 - **Entry:** sidebar with analytics.view.
-- **Exit:** CSV downloads.
+- **Exit:** PDF downloads.
 - **Related:** US-17, API-26–31.
 
-**Layout:** date range bar with presets (Today, This week, This month, This year) → tabs Sales / Payments / Utang → table → Export CSV.
+**Layout:** date range bar with presets (Today, This week, This month, This year) → tabs Sales / Payments / Utang → table → Export file.
 
 | ID | Element | Type | Behavior | Copy |
 |---|---|---|---|---|
@@ -1474,7 +1477,7 @@ System
 | E4 | Sales table | Table | Service, orders, kg, sales | — |
 | E5 | Payments table | Table | Cash, GCash, total | — |
 | E6 | Utang table | Table | Order #, name, balance, age days | — |
-| E7 | Export | Button | Downloads CSV for the active tab | "Export CSV" |
+| E7 | Export | Button | Downloads a PDF table for the active tab | "Export file" |
 
 **States:** empty range message; loading; error retry.
 
@@ -2526,7 +2529,7 @@ ORDER BY day;
 | Backups | 30 daily + 4 weekly | R2 lifecycle | — |
 
 - **Audit trail:** `audit_log` written by services for status changes, owner edits, adjustments, rate changes, permission changes, stock restocks/adjustments. `inventory_movements` is the stock audit.
-- **Personal data:** order name and optional phone; staff display name. Protected by local file permissions and HTTPS on tunnel. No export of customer data other than the owner's CSV.
+- **Personal data:** order name and optional phone; staff display name. Protected by local file permissions and HTTPS on tunnel. No export of customer data other than the owner's PDF exports.
 - **Backups:** nightly 02:00 to R2; restore drill quarterly.
 - **Encryption:** disk encryption (BitLocker) on the PC recommended; tunnel TLS in transit; no column encryption.
 
@@ -3238,7 +3241,7 @@ Show local and remote smoke tests, backup object in R2, restore drill result, up
 | FAIL-9 | US-4, FR-4 | 7 kg minimum bypassed | Weight under 7 kg or tampered charged weight | High | Server computes charged = max(weight_g, 7000); DB CHECK ≥ 7000 | TEST-6 |
 | FAIL-10 | US-4, FR-6 | Order saved without soap deduction | Crash or error between order insert and stock update | High | Single SQLite transaction for order, movements, stock updates | TEST-9 |
 | FAIL-11 | US-1, SEC-2 | Session token leaks from DB or logs | Token stored plain or logged | High | Store SHA-256 only; httpOnly cookie; Secure on tunnel; never log cookies | TEST-1 |
-| FAIL-12 | US-17, API-30 | CSV formula injection | Customer name starts with `=` | Medium | Prefix cells starting with = + - @ with `'` | TEST-22 |
+| FAIL-12 | US-17, API-30 | CSV formula injection | — | — | Closed: exports are PDF since A31 | TEST-22 |
 | FAIL-13 | US-19, FR-23 | Backup fails silently | R2 credentials expire or disk error | High | Backup writes status to settings; failure visible in Settings; uptime alert after 36 h | TEST-23 |
 | FAIL-14 | TR-1 | Database locked during writes | Two processes or long transaction | Medium | One server process; busy_timeout 5000; short transactions; WAL | TEST-9 |
 | FAIL-15 | US-6, API-20 | Stale status overwrite | Two staff change status simultaneously | Medium | Forward-only transition check; 409 on invalid transition | TEST-11 |
