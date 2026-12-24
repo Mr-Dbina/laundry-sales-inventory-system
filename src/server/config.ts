@@ -8,6 +8,7 @@ const schema = z.object({
   DATABASE_PATH: z.string().min(1),
   SESSION_SECRET: z.string().min(32),
   COOKIE_SECURE: bool.default(false),
+  TRUST_PROXY: bool.default(false),
   SHOP_TZ: z.string().min(1).default('Asia/Manila'),
   LOG_DIR: z.string().min(1).default('./logs'),
   // R2 backup vars are only needed by the backup job (Phase 5/9).

@@ -8,7 +8,12 @@ describe('loadConfig', () => {
     const c = loadConfig(base);
     expect(c.PORT).toBe(3000);
     expect(c.COOKIE_SECURE).toBe(false);
+    expect(c.TRUST_PROXY).toBe(false);
     expect(c.SHOP_TZ).toBe('Asia/Manila');
+  });
+
+  it('reads TRUST_PROXY', () => {
+    expect(loadConfig({ ...base, TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(true);
   });
 
   it('names a missing SESSION_SECRET', () => {

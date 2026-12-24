@@ -14,7 +14,9 @@ export const OWNER_PASSWORD = '12345678';
 export const STAFF_PASSWORD = 'staff-pass-1';
 
 /** Temp DB with migrations, one owner (admin) and one staff (maria). */
-export async function setupApp(opts: { now?: () => number; log?: Logger } = {}) {
+export async function setupApp(
+  opts: { now?: () => number; log?: Logger; trustProxy?: boolean } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'lt-app-'));
   const db = openDb(join(dir, 'app.db'));
   migrateUp(db);
@@ -37,6 +39,7 @@ export async function setupApp(opts: { now?: () => number; log?: Logger } = {}) 
     db,
     log: opts.log ?? (() => {}),
     version: 'test',
+    trustProxy: opts.trustProxy,
     limiter: createLoginLimiter(opts.now),
     writeLimiter: createWriteLimiter(opts.now),
   });

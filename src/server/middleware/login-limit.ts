@@ -44,8 +44,11 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 /**
  * Client IP for rate limiting. Behind Cloudflare Tunnel every request arrives from cloudflared
  * on loopback, so CF-Connecting-IP is trusted only when the socket peer is loopback.
+ * trustProxy: a hosting proxy (Railway) is the only way in and sets X-Real-IP.
  */
-export function clientIp(c: Context): string {
+export function clientIp(c: Context, trustProxy = false): string {
+  const realIp = trustProxy && c.req.header('x-real-ip');
+  if (realIp) return realIp;
   let peer = 'unknown';
   try {
     peer = getConnInfo(c).remote.address ?? 'unknown';

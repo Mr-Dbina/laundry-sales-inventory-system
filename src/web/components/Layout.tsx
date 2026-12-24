@@ -1,4 +1,4 @@
-// CMP-3 / Doc 3 Part B §8: 240 px sidebar ≥ 1024, 64 px icon rail 640–1023, drawer < 640.
+// CMP-3 / Doc 3 Part B §8: 240 px sidebar ≥ 1024, 64 px icon rail 640–1023, bottom tabs + drawer < 640.
 // Max 5 items, gated by permission/role.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -33,6 +33,18 @@ const NAV: NavItem[] = [
   { to: '/settings', label: 'Settings', icon: SettingsIcon, owner: true },
 ];
 
+const navFor = (user: User) =>
+  NAV.filter((n) => (n.owner ? isOwner(user) : !n.perm || can(user, n.perm)));
+
+function useLowStock(owner: boolean) {
+  return useQuery({
+    queryKey: qk.summary('nav'),
+    queryFn: () => api<{ lowStockCount: number }>('GET', '/analytics/summary'),
+    enabled: owner,
+    staleTime: 60_000,
+  }).data?.lowStockCount;
+}
+
 const TitleContext = createContext<(t: string) => void>(() => {});
 /** Sets the mobile top-bar title and the document title. */
 export function usePageTitle(title: string) {
@@ -63,12 +75,7 @@ function SidebarBody({
   });
   const shopName = settings.data?.['shop.name'] ?? cachedShopName();
   useEffect(() => cacheShopName(settings.data?.['shop.name'] ?? null), [settings.data]);
-  const lowStock = useQuery({
-    queryKey: qk.summary('nav'),
-    queryFn: () => api<{ lowStockCount: number }>('GET', '/analytics/summary'),
-    enabled: owner,
-    staleTime: 60_000,
-  }).data?.lowStockCount;
+  const lowStock = useLowStock(owner);
 
   const logout = async () => {
     await api('POST', '/auth/logout').catch(() => {});
@@ -77,7 +84,7 @@ function SidebarBody({
     navigate('/login', { replace: true });
   };
 
-  const items = NAV.filter((n) => (n.owner ? owner : !n.perm || can(user, n.perm)));
+  const items = navFor(user);
   // Shows the current mode; one click switches to the other.
   const dark = theme.current === 'dark';
   const ThemeIcon = dark ? Moon : Sun;
@@ -175,6 +182,42 @@ function SidebarBody({
   );
 }
 
+/** Phone navigation (< 640 px). Theme and Sign out stay in the drawer. */
+function BottomTabs({ user }: { user: User }) {
+  const owner = isOwner(user);
+  const lowStock = useLowStock(owner);
+  return (
+    <nav
+      aria-label="Tabs"
+      className="fixed inset-x-0 bottom-0 z-20 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden"
+    >
+      {navFor(user).map(({ to, label, icon: Icon }) => (
+        <NavLink
+          key={to}
+          to={to}
+          className={({ isActive }) =>
+            cx(
+              'relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold',
+              isActive ? 'text-accent-text' : 'text-muted',
+            )
+          }
+        >
+          <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.5} />
+          {label}
+          {to === '/inventory' && owner && !!lowStock && (
+            <span
+              className="absolute top-1 left-1/2 ml-2 rounded-full bg-warning/15 px-1.5 text-[11px] font-bold text-warning"
+              aria-label={`${lowStock} low stock`}
+            >
+              {lowStock}
+            </span>
+          )}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
 export function Layout({ user }: { user: User }) {
   const [title, setTitle] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false); // mobile
@@ -198,7 +241,7 @@ export function Layout({ user }: { user: User }) {
       </a>
 
       {/* Tablet icon rail + desktop sidebar */}
-      <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden w-16 border-r border-border bg-surface sm:block lg:w-60">
+      <aside className="app-sidebar fixed inset-y-0 left-[env(safe-area-inset-left)] z-30 hidden w-16 border-r border-border bg-surface sm:block lg:w-60">
         <SidebarBody user={user} wide={desktop} />
       </aside>
 
@@ -244,11 +287,12 @@ export function Layout({ user }: { user: User }) {
         )}
         <main
           id="main"
-          className="mx-auto max-w-[1200px] px-4 pt-4 pb-24 sm:px-6 sm:pt-6 sm:pb-6 lg:px-8 lg:pt-8"
+          className="mx-auto max-w-[1200px] px-4 pt-4 pb-[calc(9rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 sm:pb-6 lg:px-8 lg:pt-8"
         >
           <Outlet />
         </main>
       </div>
+      <BottomTabs user={user} />
       <NewOrderHost user={user} />
     </TitleContext.Provider>
   );

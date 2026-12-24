@@ -29,6 +29,8 @@
 
 /* Inter is bundled with the app (main.tsx), so it works offline and under CSP 'self'. */
 body {
+  /* Landscape phones: keep content clear of the notch (viewport-fit=cover). */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   font-size: 15px;
   background: var(--bg);
   color: var(--text);

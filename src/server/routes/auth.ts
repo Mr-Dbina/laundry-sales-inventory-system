@@ -40,12 +40,13 @@ export function authRoutes(deps: {
   log: Logger;
   limiter: LoginLimiter;
   cookieSecure: boolean;
+  trustProxy: boolean;
 }) {
-  const { orm, log, limiter, cookieSecure } = deps;
+  const { orm, log, limiter, cookieSecure, trustProxy } = deps;
   const app = new Hono<AppEnv>();
 
   app.post('/auth/login', async (c) => {
-    const ip = clientIp(c);
+    const ip = clientIp(c, trustProxy);
     const wait = limiter.retryAfter(ip);
     if (wait > 0) {
       c.header('Retry-After', String(wait));

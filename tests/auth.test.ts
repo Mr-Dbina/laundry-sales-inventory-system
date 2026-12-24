@@ -152,6 +152,31 @@ describe('TEST-2 wrong password and lockout', () => {
   });
 });
 
+describe('login limit behind a hosting proxy (X-Real-IP)', () => {
+  const attempt = (app: typeof t.app, ip: string) =>
+    app.request('/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Real-IP': ip },
+      body: JSON.stringify({ username: 'admin', password: 'wrong' }),
+    });
+
+  it('ignores the header by default, so a forged one cannot dodge the lockout', async () => {
+    for (let i = 0; i < 5; i++) await attempt(t.app, `203.0.113.${i}`);
+    expect((await attempt(t.app, '203.0.113.99')).status).toBe(429);
+  });
+
+  it('counts each visitor separately when the proxy is trusted', async () => {
+    const proxied = await setupApp({ now: () => clock, trustProxy: true });
+    try {
+      for (let i = 0; i < 5; i++) await attempt(proxied.app, '203.0.113.1');
+      expect((await attempt(proxied.app, '203.0.113.1')).status).toBe(429);
+      expect((await attempt(proxied.app, '203.0.113.2')).status).toBe(401);
+    } finally {
+      proxied.cleanup();
+    }
+  });
+});
+
 describe('TEST-3 deactivated user', () => {
   it('kills the existing session and blocks new logins', async () => {
     const staff = await t.login('maria', STAFF_PASSWORD);

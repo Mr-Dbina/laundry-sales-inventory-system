@@ -1,4 +1,71 @@
-# LaundryTrack deployment runbook (Windows)
+# LaundryTrack deployment runbook
+
+Two ways to run it. Use one at a time: two live databases drift apart.
+
+- **Online (Railway):** section 0. Phone and PC work anywhere with internet, even while the shop PC is off.
+- **On the shop PC (Windows):** sections 1 to 8. Works at the shop without internet; the phone needs the PC on.
+
+## 0. Online on Railway
+
+### First deploy (empty database)
+
+1. Change the owner password in the PC app (Settings → Account), and any weak staff password. The login page
+   will be public and the default password is in this repo.
+2. Railway: New project → Deploy from GitHub repo. It builds the `Dockerfile`. Region Singapore, one replica.
+3. Attach a volume with mount path `/data`. Health check path: `/api/v1/health`.
+4. Variables:
+
+| Key              | Value                                                           |
+| ---------------- | --------------------------------------------------------------- |
+| `NODE_ENV`       | `production`                                                    |
+| `DATABASE_PATH`  | `/data/test.db` for now                                         |
+| `LOG_DIR`        | `/data/logs`                                                    |
+| `SESSION_SECRET` | New 64 hex chars, generated as in section 1; not the PC's value |
+| `COOKIE_SECURE`  | `true`                                                          |
+| `TRUST_PROXY`    | `true`                                                          |
+| `SHOP_TZ`        | `Asia/Manila`                                                   |
+
+5. Generate a public domain (Settings → Networking) and open it.
+
+### Checks before real data
+
+Create a throwaway owner with `railway ssh`, then
+`OWNER_USERNAME=test OWNER_PASSWORD=<random> npm run create-owner`.
+
+- Sign in and save a setting. `403 FORBIDDEN_ORIGIN` means the proxy does not keep `Host`: stop and fix that first.
+- Send 6 wrong logins, each with a different forged `X-Real-IP` header. The 6th must return 429. If it returns 401,
+  the header can be forged: set `TRUST_PROXY=false` and fix that first.
+- Redeploy. The saved setting must still be there.
+
+### Move the data
+
+1. Stop the PC app so nobody adds an order during the move.
+2. Take a snapshot (never copy a live `.db` file directly):
+
+```powershell
+cd C:\LaundryTrack\app
+$env:SRC = 'C:\LaundryTrack\data\laundry.db'; $env:OUT = 'C:\LaundryTrack\data\to-railway.db'
+node -e "const D=require('better-sqlite3');const d=new D(process.env.SRC,{fileMustExist:true});d.backup(process.env.OUT).then(()=>{d.close();const o=new D(process.env.OUT);o.pragma('journal_mode=DELETE');console.log(o.pragma('integrity_check',{simple:true}),o.prepare('select count(*) orders, max(id) latest from orders').get());o.close()})"
+```
+
+3. Upload under a **new** file name: `railway volume files upload C:\LaundryTrack\data\to-railway.db /laundry.db`
+   (the path is inside the volume, so the app sees `/data/laundry.db`).
+4. Set `DATABASE_PATH=/data/laundry.db` and redeploy. Never overwrite the file the running app has open.
+5. Compare order count, latest order and stock with the PC. Then use only the online address. Keep the PC app stopped.
+
+### Backups and restore
+
+Turn on daily and weekly backups on the volume. The nightly R2 job does not run here, so Settings → Backup shows old
+status. Restore from the volume's Backups tab, or upload a snapshot under a new name and point `DATABASE_PATH` at it.
+
+### Install on the phone
+
+- Android: open the address in Chrome → menu → Install app (or Add to Home screen).
+- iPhone: open it in Safari → Share → Add to Home Screen.
+
+---
+
+# On the shop PC (Windows)
 
 Target layout (laptop now, shop PC later; same steps):
 

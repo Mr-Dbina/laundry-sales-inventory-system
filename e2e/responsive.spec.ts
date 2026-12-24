@@ -102,6 +102,18 @@ test('mobile: touch targets ≥ 44 px, every field labelled, drawer nav works', 
     expect(problems, path).toEqual([]);
   }
   await page.goto('/orders');
+  const tabs = page.getByRole('navigation', { name: 'Tabs' });
+  await expect(tabs.getByRole('link')).toHaveCount(5);
+  for (const link of await tabs.getByRole('link').all())
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const action = (await page.getByRole('button', { name: 'New order' }).boundingBox())!;
+  expect(action.y + action.height).toBeLessThanOrEqual((await tabs.boundingBox())!.y);
+  const color = (name: string) =>
+    tabs.getByRole('link', { name }).evaluate((el) => getComputedStyle(el).color);
+  expect(await color('Orders'), 'open tab is highlighted').not.toBe(await color('Reports'));
+  await tabs.getByRole('link', { name: 'Reports' }).click();
+  await expect(page).toHaveURL(/\/reports$/);
+  await page.goto('/orders');
   await page.getByRole('button', { name: 'Open menu' }).click();
   const menu = page.getByRole('complementary', { name: 'Menu' });
   await menu.getByRole('link', { name: 'Inventory' }).click();
@@ -110,4 +122,27 @@ test('mobile: touch targets ≥ 44 px, every field labelled, drawer nav works', 
   await page.getByRole('button', { name: 'Open menu' }).click();
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
+});
+
+test('mobile: staff see only the tabs they may open', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/login');
+  await page.getByLabel('Username').fill('maria');
+  await page.getByLabel('Password', { exact: true }).fill('staff-pass-1');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  const tabs = page.getByRole('navigation', { name: 'Tabs' });
+  await expect(tabs.getByRole('link', { name: 'Orders' })).toBeVisible();
+  await expect(tabs.getByRole('link', { name: 'Settings' })).toHaveCount(0);
+  await expect(tabs.getByRole('link', { name: 'Reports' })).toHaveCount(0);
+});
+
+test('installable: manifest and its icons load', async ({ page, request }) => {
+  await page.goto('/login');
+  const href = await page.locator('link[rel=manifest]').getAttribute('href');
+  const res = await request.get(href!);
+  expect(res.ok()).toBe(true);
+  const manifest = (await res.json()) as { display: string; icons: { src: string }[] };
+  expect(manifest.display).toBe('standalone');
+  for (const { src } of [...manifest.icons, { src: '/icon-180.png' }])
+    expect((await request.get(src)).headers()['content-type'], src).toBe('image/png');
 });

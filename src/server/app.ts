@@ -29,6 +29,7 @@ export type AppDeps = {
   log: Logger;
   version: string;
   cookieSecure?: boolean;
+  trustProxy?: boolean;
   limiter?: LoginLimiter;
   writeLimiter?: WriteLimiter;
 };
@@ -38,6 +39,7 @@ export function createApp({
   log,
   version,
   cookieSecure = false,
+  trustProxy = false,
   limiter,
   writeLimiter,
 }: AppDeps) {
@@ -60,7 +62,13 @@ export function createApp({
   app.route('/api/v1', healthRoutes(db, version));
   app.route(
     '/api/v1',
-    authRoutes({ orm, log, limiter: limiter ?? createLoginLimiter(), cookieSecure }),
+    authRoutes({
+      orm,
+      log,
+      limiter: limiter ?? createLoginLimiter(),
+      cookieSecure,
+      trustProxy,
+    }),
   );
   app.route('/api/v1', orderRoutes(orm));
   app.route('/api/v1', catalogRoutes(orm));

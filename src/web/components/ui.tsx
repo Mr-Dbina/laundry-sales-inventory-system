@@ -820,7 +820,7 @@ export function SkeletonRows({ rows = 5 }: { rows?: number }) {
   );
 }
 
-// ---- Page header: primary action in header (≥ 640 px), full-width bottom bar on mobile ----
+// ---- Page header: primary action in header (≥ 640 px), full-width bar above the tabs on mobile ----
 export function PageHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <>
@@ -829,7 +829,7 @@ export function PageHeader({ title, action }: { title: string; action?: ReactNod
         {action && <div className="hidden sm:block">{action}</div>}
       </div>
       {action && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface p-3 sm:hidden [&_button]:w-full">
+        <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-border bg-surface p-3 sm:hidden [&_button]:w-full">
           {action}
         </div>
       )}
