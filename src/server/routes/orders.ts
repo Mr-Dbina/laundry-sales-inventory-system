@@ -1,6 +1,13 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { MAX_ADDON_QTY, MAX_LOADS, ORDER_STATUSES } from '../../shared/pricing.js';
+import {
+  DIRECTIONS,
+  MAX_ADDON_QTY,
+  MAX_LOADS,
+  ORDER_STATUSES,
+  PAYMENT_STATES,
+  signed,
+} from '../../shared/pricing.js';
 import type { Orm } from '../db/orm.js';
 import { requireAuth, requireOwner, requirePermission } from '../middleware/auth.js';
 import { parseBody, parseValue } from '../middleware/validate.js';
@@ -8,9 +15,11 @@ import { addAdjustment } from '../services/adjustments.js';
 import {
   changeStatus,
   createOrder,
+  deleteOrder,
   editOrder,
   getOrderDetail,
   listOrders,
+  voidOrder,
 } from '../services/orders.js';
 import { recordPayment } from '../services/payments.js';
 import type { AppEnv } from '../types.js';
@@ -53,7 +62,7 @@ const listSchema = z
   .object({
     q: z.string().trim().max(80).optional(),
     status: z.enum(ORDER_STATUSES).optional(),
-    paymentState: z.enum(['unpaid', 'partial', 'paid']).optional(),
+    paymentState: z.enum(PAYMENT_STATES).optional(),
     from: manilaDate.optional(),
     to: manilaDate.optional(),
     page: z.coerce.number().int().min(1).default(1),
@@ -76,12 +85,8 @@ const editSchema = z
 
 const MAX_MONEY = 100_000_000; // ₱1,000,000 sanity cap on a single entry
 const adjustmentSchema = z.object({
-  amountCentavos: z
-    .number()
-    .int()
-    .min(-MAX_MONEY)
-    .max(MAX_MONEY)
-    .refine((v) => v !== 0, 'Amount cannot be zero.'),
+  direction: z.enum(DIRECTIONS),
+  amountCentavos: z.number().int().positive('Amount must be more than zero.').max(MAX_MONEY),
   // Optional (owner, 2026-12-19); the DB requires 1 to 200 chars, so default it.
   reason: z
     .string()
@@ -140,13 +145,24 @@ export function orderRoutes(orm: Orm) {
     return c.json({ success: true, data: editOrder(orm, actor(c), id, body), error: null });
   });
 
+  app.post('/orders/:id/void', requireOwner, (c) => {
+    const id = orderId(c.req.param('id'));
+    return c.json({ success: true, data: voidOrder(orm, actor(c), id), error: null });
+  });
+
+  app.delete('/orders/:id', requireOwner, (c) => {
+    const id = orderId(c.req.param('id'));
+    return c.json({ success: true, data: deleteOrder(orm, actor(c), id), error: null });
+  });
+
   app.post('/orders/:id/adjustments', requireOwner, async (c) => {
     const id = orderId(c.req.param('id'));
-    const body = await parseBody(c, adjustmentSchema);
-    return c.json(
-      { success: true, data: addAdjustment(orm, actor(c), id, body), error: null },
-      201,
-    );
+    const { direction, amountCentavos, reason } = await parseBody(c, adjustmentSchema);
+    const data = addAdjustment(orm, actor(c), id, {
+      amountCentavos: signed(direction, amountCentavos),
+      reason,
+    });
+    return c.json({ success: true, data, error: null }, 201);
   });
 
   app.post('/orders/:id/payments', requirePermission('payments.record'), async (c) => {

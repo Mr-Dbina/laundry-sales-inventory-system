@@ -39,7 +39,8 @@ Offline-first laundry shop sales tracker. This file is the brain of the app: pro
 | A28 | Resolved (2026-12-23) | Owner: supersedes A27 wording. The stored `received` status is shown as "Received" (order detail, Orders, CSV); the dashboard switch calls it Unclaimed. The Staff page, the `/users` API and staff account management are removed; roles and permission checks stay in the server. The dashboard shows customers today (distinct names) and orders per service, and no longer shows cash collected or total utang (both are in Reports) | 1, 2, 3 | Staff accounts would again need a screen and API to manage them |
 | A10 | Assumption | Staff permission keys: create order, update status, record payment, view inventory, manage inventory, view analytics. Defaults: first four on, last two off | 1, 2, 4 | Access too wide or too narrow; owner can toggle |
 | A11 | Constraint | Sale date = order creation date; cash collected = payment date; they are reported separately | 1, 2, 4 | Mixing them would distort the graph |
-| A12 | Constraint | No cancellation, void, or refund. Owner-only price adjustments and owner-only edits of unpaid orders | 1, 2, 4 | Money corrections need another mechanism |
+| A29 | Resolved (2026-12-25) | Owner: supersedes A12. The owner can void an order (own laundry: total, paid and balance become 0, stock stays deducted, payments no longer count, Reports shows `Owner — ₱0.00`) and soft-delete an order (`orders.deleted_at`; stock stays deducted). Both are final. Price and stock adjustments take a direction (`add` or `deduct`) and a positive number. Contract customers (Settings > Contracts) get fixed prices on drop-off services only, matched by customer name; orders keep their price snapshot. MIG-19 (0019) | 1, 2, 3, 4 | A wrong void or delete needs a database fix |
+| A12 | Superseded by A29 | No cancellation, void, or refund. Owner-only price adjustments and owner-only edits of unpaid orders | 1, 2, 4 | Money corrections need another mechanism |
 | A13 | Assumption | Orders store a price snapshot; later rate changes never alter history | 2, 4 | Reports would change retroactively |
 | A14 | Assumption | Negative stock is allowed so sales never block; owner sees a warning | 1, 2 | Stock count can go below zero |
 | A15 | Constraint | Customer name is required and is the identifier; phone is optional; internal order number is shown for disambiguation | 1, 3 | Duplicate names are harder to tell apart |
@@ -787,8 +788,8 @@ Full table definitions and SQL are in Doc 4.
 - `PATCH /orders/:id`; owner only; `{ serviceId?, weightG? }`; blocked with 409 ORDER_PAID when `paid_centavos > 0`; recomputes base and total; writes audit row with old and new values
 
 **API-22: Add adjustment**
-- `POST /orders/:id/adjustments`; owner only; `{ amountCentavos: -5000, reason: "Fold not done" }`
-- **Rules:** amount ≠ 0; reason 1–200 chars; new total = base + sum(adjustments); reject 409 TOTAL_BELOW_PAID if new total < paid; recompute total and write audit
+- `POST /orders/:id/adjustments`; owner only; `{ direction: "deduct", amountCentavos: 5000, reason: "Fold not done" }`
+- **Rules:** amount > 0; direction is `add` or `deduct`; reason 1–200 chars; new total = base + sum(adjustments); reject 409 TOTAL_BELOW_PAID if new total < paid; recompute total and write audit
 - **Success (201):** adjustment plus updated totals
 
 **API-23: Record payment**
@@ -807,7 +808,7 @@ Full table definitions and SQL are in Doc 4.
 - **Month:** 5 buckets, W1 1–7, W2 8–14, W3 15–21, W4 22–28, W5 29–end
 - **Year:** 12 buckets, January–December
 - **Response also:** `totalSalesCentavos`, `totalOrders`, `previousTotalSalesCentavos`, `deltaPercent`
-- **Rules:** exclude nothing (no voided state exists); group by `date(created_at, '+8 hours')`; month week 5 may be empty
+- **Rules:** exclude voided and deleted orders; group by `date(created_at, '+8 hours')`; month week 5 may be empty
 
 **API-26–29: Reports**
 - `GET /reports/sales-by-service?from&to` → rows `{ serviceName, orders, weightG, salesCentavos }`
@@ -850,6 +851,10 @@ Full table definitions and SQL are in Doc 4.
 | API-21 | PATCH | /orders/:id | Yes | Owner | Edit unpaid order |
 | API-22 | POST | /orders/:id/adjustments | Yes | Owner | Add adjustment |
 | API-23 | POST | /orders/:id/payments | Yes | payments.record | Record payment |
+| API-34 | POST | /orders/:id/void | Yes | Owner | Void order (A29) |
+| API-35 | DELETE | /orders/:id | Yes | Owner | Soft-delete order (A29) |
+| API-36 | GET | /contracts | Yes | orders.create | List contracts and prices |
+| API-37 | POST, PUT, DELETE | /contracts, /contracts/:id | Yes | Owner | Add, replace, remove a contract |
 | API-24 | GET | /analytics/summary | Yes | analytics.view | Dashboard KPIs |
 | API-25 | GET | /analytics/series | Yes | analytics.view | Sales line graph |
 | API-26 | GET | /reports/sales-by-service | Yes | analytics.view | Report |
@@ -1296,7 +1301,7 @@ System
 | No permission 403 | Message and link to Orders | SCR-11 |
 | Slow load | Skeletons matching layout | All lists |
 | Duplicate submit | Buttons disabled while pending | All forms |
-| Destructive action | None in v1 (no delete, no void) | — |
+| Destructive action | Outlined danger button, then a confirm dialog (void, delete) | — |
 | Browser back / refresh | State restored from URL and server | All |
 | Two staff edit same order | Last valid write wins; stale status returns 409 | Order detail |
 | Low stock | Amber badge; Dashboard count | Inventory, Dashboard |
@@ -1847,7 +1852,7 @@ See G.2. A8 and A9 are data values the owner supplies before go-live.
 - **Primary keys:** `INTEGER PRIMARY KEY AUTOINCREMENT`; single writer, local only, no sync, so integer identity is simpler than UUID.
 - **Foreign keys:** `<table_singular>_id`; `PRAGMA foreign_keys = ON` on every connection.
 - **Timestamps:** `TEXT` ISO-8601 UTC (`YYYY-MM-DDTHH:MM:SS.sssZ`); every table has `created_at`; mutable tables have `updated_at`; app sets both.
-- **Soft delete:** `is_active` on users, services, inventory_items. Orders, payments, adjustments, movements, audit are never deleted or updated (append-only), except payment never changes.
+- **Soft delete:** `is_active` on users, services, inventory_items. Orders and contracts use `deleted_at`. Payments, adjustments, movements and audit are append-only.
 - **Money:** integer centavos; **weight:** integer grams; **quantities:** integer thousandths of the item's unit (`5000` = 5.000 kg or 5.000 L or 5 pieces). No floats.
 - **Booleans:** `INTEGER` 0/1 with CHECK.
 - **Enums:** CHECK constraints; values in Section 6.
@@ -2514,7 +2519,7 @@ ORDER BY day;
 |---|---|---|---|
 | Users | Indefinite | Deactivate | Owner cannot be deactivated |
 | Sessions | 7 days | Purged on login and daily | — |
-| Orders, payments, adjustments | Indefinite | Never | No void/cancel |
+| Orders, payments, adjustments | Indefinite | Never | Void and delete keep the rows (A29) |
 | Inventory movements, audit | Indefinite | Never | Append-only |
 | Logs | 30 days | Daily rotation | Outside DB |
 | Backups | 30 daily + 4 weekly | R2 lifecycle | — |

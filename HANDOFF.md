@@ -42,8 +42,8 @@ npm run dev                      # http://localhost:5180; set $env:PORT='3010' f
 npm run build                    # needed before npm start or `npx playwright test`
 $env:NODE_ENV='production'; $env:PORT='3010'; $env:COOKIE_SECURE='false'; npm start   # http://localhost:3010
 npm run lint; npm run typecheck
-npm test                         # Vitest: 177 passing
-npm run test:e2e                 # builds, then Playwright: 18 passing, about 2 minutes
+npm test                         # Vitest: 191 passing
+npm run test:e2e                 # builds, then Playwright: 21 passing, about 2 minutes
 pwsh scripts/windows/deploy.ps1  # updates C:\LaundryTrack: backs up, builds, migrates; keeps .env and data
 pwsh scripts/windows/smoke.ps1 -Base http://localhost:3010
 ```
@@ -63,7 +63,7 @@ Node 24, TypeScript, Hono 5, SQLite (better-sqlite3 + Drizzle), Zod 4, React 19,
 - `src/server/middleware/`: sessions, owner and permission checks, rate limits, Origin check, CSP headers.
 - `src/shared/`: pricing, stock and permission rules used by both server and web.
 - `src/web/pages/`, `components/ui.tsx` (house components: reuse these), `lib/api.ts` (fetch wrapper).
-- `drizzle/`: numbered `.up.sql` / `.down.sql` pairs, now at 0018. Hand-written; do not edit one that has been applied.
+- `drizzle/`: numbered `.up.sql` / `.down.sql` pairs, now at 0019. Hand-written; do not edit one that has been applied.
 - `tests/` (Vitest), `e2e/` (Playwright), `scripts/windows/` (deploy, service, smoke).
 
 Responses look like `{ success, data, error }`. The web client treats a 401 as "session expired" and goes to Login, so use 400 for errors such as a wrong current password.
@@ -74,7 +74,8 @@ Responses look like `{ success, data, error }`. The web client treats a 401 as "
 - **Old text warning:** parts of `BLUEPRINT.md` still describe price per kg and a 7 kg minimum. That is superseded. Assumptions A8, A9c and A24–A26 in section G.2 are current.
 - Orders keep a price snapshot, so later price changes never alter old orders.
 - An order is Received or Claimed. The dashboard calls Received orders Unclaimed. Claimed is final.
-- Orders and payments are never deleted. There are no refunds or voids. The owner can adjust the price, or edit an order with no payments.
+- Order and payment rows are never removed. The owner can adjust the price, edit an order with no payments, void an order (money goes to 0, listed as `Owner — ₱0.00` in Reports) or soft-delete it. Neither one returns stock.
+- Contract customers get fixed prices on drop-off services only, matched by customer name (Settings → Contracts). Drop-off is read from the service name.
 - Overpayment is rejected, and the total can never drop below the amount paid.
 - Stock is in thousandths of a unit. One load or soap add-on uses 65 (0.065 pc), so 1 pc is about 15 loads. Stock may go negative so a sale is never blocked.
 - Drop-off services include soap, so they reject the Liquid detergent and Fabcon add-ons.

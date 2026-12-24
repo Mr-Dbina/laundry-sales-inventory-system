@@ -12,6 +12,8 @@ const TABLES = [
   'addon_consumables',
   'addons',
   'audit_log',
+  'contract_prices',
+  'contracts',
   'inventory_items',
   'inventory_movements',
   'order_addons',
@@ -38,6 +40,7 @@ const INDEXES = [
   'idx_sessions_expires_at',
   'idx_sessions_user_id',
   'uq_addons_name',
+  'uq_contracts_active_name',
   'uq_inventory_items_active_name',
   'uq_services_name',
   'uq_users_username',
@@ -61,6 +64,8 @@ const FKS: [string, string, string, string][] = [
   ['order_addons', 'addon_id', 'addons', 'RESTRICT'],
   ['addon_consumables', 'addon_id', 'addons', 'CASCADE'],
   ['addon_consumables', 'item_id', 'inventory_items', 'RESTRICT'],
+  ['contract_prices', 'contract_id', 'contracts', 'CASCADE'],
+  ['contract_prices', 'service_id', 'services', 'RESTRICT'],
 ];
 
 const NOW = '2026-12-14T02:00:00.000Z';
@@ -93,7 +98,7 @@ afterAll(() => {
 });
 
 describe('migrations', () => {
-  it('create all 14 tables and 16 named indexes', () => {
+  it('create all 16 tables and 17 named indexes', () => {
     expect(names('table')).toEqual(TABLES);
     expect(names('index')).toEqual(INDEXES);
   });
@@ -270,16 +275,16 @@ describe('up, down, up on an empty file', () => {
   it('reverts every migration and re-applies them', () => {
     const d = mkdtempSync(join(tmpdir(), 'lt-updown-'));
     const fresh = openDb(join(d, 'x.db'));
-    expect(migrateUp(fresh)).toHaveLength(18);
+    expect(migrateUp(fresh)).toHaveLength(19);
     expect(migrateUp(fresh)).toHaveLength(0);
-    expect(migrateDown(fresh, Infinity)).toHaveLength(18);
+    expect(migrateDown(fresh, Infinity)).toHaveLength(19);
     const left = fresh
       .prepare(
         `SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name <> 'schema_migrations'`,
       )
       .all();
     expect(left).toEqual([]);
-    expect(migrateUp(fresh)).toHaveLength(18);
+    expect(migrateUp(fresh)).toHaveLength(19);
     fresh.close();
     rmSync(d, { recursive: true, force: true });
   });
@@ -290,7 +295,7 @@ describe('migration 0018 (two order statuses)', () => {
     const d = mkdtempSync(join(tmpdir(), 'lt-0018-'));
     const old = openDb(join(d, 'x.db'));
     migrateUp(old);
-    migrateDown(old, 1);
+    migrateDown(old, 2); // 0019, then 0018
     old
       .prepare(
         `INSERT INTO users (username, display_name, password_hash, role, created_at, updated_at)
@@ -304,7 +309,7 @@ describe('migration 0018 (two order statuses)', () => {
     );
     for (const s of ['received', 'washing', 'ready', 'claimed'])
       add.run(s, s === 'claimed' ? NOW : null, NOW, NOW);
-    expect(migrateUp(old)).toEqual(['0018_two_order_statuses']);
+    expect(migrateUp(old)).toEqual(['0018_two_order_statuses', '0019_void_delete_contracts']);
     expect(old.prepare('SELECT status FROM orders ORDER BY id').pluck().all()).toEqual([
       'received',
       'received',

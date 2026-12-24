@@ -34,23 +34,16 @@ export const stockWithLoads = (i: {
   return `${qty(i.quantityMilli)} ${unit} · ~${group(n)} ${n === 1 ? 'load' : 'loads'}`;
 };
 
-export function parseScaled(
-  input: string,
-  scale: number,
-  opts: { allowNegative?: boolean } = {},
-): number | null {
+export function parseScaled(input: string, scale: number): number | null {
   const s = input.trim().replace(/,/g, '');
-  const re = new RegExp(`^(${opts.allowNegative ? '-?' : ''})(\\d{1,9})(?:\\.(\\d{0,${scale}}))?$`);
+  const re = new RegExp(`^(\\d{1,9})(?:\\.(\\d{0,${scale}}))?$`);
   const m = re.exec(s);
   if (!m) return null;
-  const value = Number(m[2]) * 10 ** scale + Number((m[3] ?? '').padEnd(scale, '0') || 0);
-  return m[1] ? -value : value;
+  return Number(m[1]) * 10 ** scale + Number((m[2] ?? '').padEnd(scale, '0') || 0);
 }
 
-export const parseCentavos = (s: string, allowNegative = false) =>
-  parseScaled(s, 2, { allowNegative });
-export const parseMilli = (s: string, allowNegative = false) =>
-  parseScaled(s, 3, { allowNegative });
+export const parseCentavos = (s: string) => parseScaled(s, 2);
+export const parseMilli = (s: string) => parseScaled(s, 3);
 
 /** Centavos → editable input value: 84000 → "840.00". */
 export const centavosInput = (c: number) => peso(c).replace(/[₱,]/g, '');

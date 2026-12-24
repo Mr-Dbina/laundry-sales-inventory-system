@@ -15,6 +15,7 @@ import {
   salesByService,
   salesSeries,
   utangReport,
+  voidedOrdersCount,
 } from '../services/analytics.js';
 import type { AppEnv } from '../types.js';
 
@@ -54,7 +55,8 @@ export function reportRoutes(orm: Orm) {
 
   app.get('/reports/sales-by-service', (c) => {
     const { from, to } = parseValue(rangeQuery, c.req.query());
-    return c.json(ok({ from, to, rows: salesByService(orm, from, to) }));
+    const voidedOrders = voidedOrdersCount(orm, from, to);
+    return c.json(ok({ from, to, rows: salesByService(orm, from, to), voidedOrders }));
   });
 
   app.get('/reports/payments-by-method', (c) => {
@@ -81,7 +83,7 @@ export function reportRoutes(orm: Orm) {
       manilaStamp(o.createdAt),
       o.customerName,
       o.customerPhone,
-      o.serviceName,
+      o.voidedAt ? 'Owner' : o.serviceName, // same grouping as the sales report
       fixed(o.totalCentavos, 2),
       fixed(o.paidCentavos, 2),
       fixed(o.totalCentavos - o.paidCentavos, 2),

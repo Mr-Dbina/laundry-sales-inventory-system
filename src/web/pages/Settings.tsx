@@ -1,8 +1,9 @@
-// SCR-10 / FLOW-7 (owner only): Services, Soap mapping, Backup, Account. Theme lives in the sidebar.
+// SCR-10 / FLOW-7 (owner only): Services, Contracts, Soap mapping, Backup, Account. Theme lives in the sidebar.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Dialog } from '../components/Dialog';
 import { usePageTitle } from '../components/Layout';
 import { useToast } from '../components/Toast';
 import {
@@ -10,8 +11,10 @@ import {
   Button,
   Card,
   DIGITS,
+  EmptyState,
   ErrorState,
   Field,
+  IconButton,
   Input,
   MONEY,
   PageHeader,
@@ -31,10 +34,12 @@ import {
   type Settings,
 } from '../lib/api';
 import { DEFAULT_MILLI_PER_LOAD } from '../../shared/inventory';
-import { centavosInput, dateTime, parseCentavos } from '../lib/format';
+import { isDropOff, type Contract } from '../../shared/pricing';
+import { centavosInput, dateTime, parseCentavos, peso } from '../lib/format';
 
 const TABS = [
   ['services', 'Services'],
+  ['contracts', 'Contracts'],
   ['soap', 'Soap mapping'],
   ['backup', 'Backup'],
   ['account', 'Account'],
@@ -77,6 +82,7 @@ export function SettingsPage() {
       </div>
       <div role="tabpanel" className="max-w-[720px]">
         {tab === 'services' && <ServicesTab />}
+        {tab === 'contracts' && <ContractsTab />}
         {tab === 'soap' && <SoapTab />}
         {tab === 'backup' && <BackupTab />}
         {tab === 'account' && <AccountTab />}
@@ -201,6 +207,213 @@ function PriceRow({
         )}
       </form>
     </li>
+  );
+}
+
+type ContractModal = { kind: 'form' | 'remove'; contract?: Contract } | null;
+
+/** Fixed drop-off prices for office customers. New order matches them by customer name. */
+function ContractsTab() {
+  const services = useServices();
+  const contracts = useQuery({
+    queryKey: qk.contracts,
+    queryFn: () => api<Contract[]>('GET', '/contracts'),
+  });
+  const [modal, setModal] = useState<ContractModal>(null);
+  if (services.isPending || contracts.isPending) return <SkeletonRows rows={3} />;
+  if (services.isError)
+    return <ErrorState message={errorMessage(services.error)} onRetry={() => services.refetch()} />;
+  if (contracts.isError)
+    return (
+      <ErrorState message={errorMessage(contracts.error)} onRetry={() => contracts.refetch()} />
+    );
+  const dropOffs = services.data.filter((s) => s.isActive && isDropOff(s.name));
+  const close = () => setModal(null);
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-muted">
+        Contract prices apply on New order when the customer name matches. Drop-off services only.
+      </p>
+      <Button
+        variant="primary"
+        className="self-start"
+        onClick={() => setModal({ kind: 'form' })}
+        disabled={!dropOffs.length}
+      >
+        <Plus aria-hidden className="size-4" />
+        Add contract
+      </Button>
+      {!contracts.data.length ? (
+        <EmptyState message="No contracts yet." />
+      ) : (
+        <ul className="flex flex-col gap-2" aria-label="Contracts">
+          {contracts.data.map((c) => (
+            <li
+              key={c.id}
+              className="flex items-start justify-between gap-3 rounded-lg border border-border bg-surface p-4"
+            >
+              <div className="min-w-0">
+                <div className="font-medium break-words">{c.customerName}</div>
+                {c.prices.map((p) => (
+                  <div key={p.serviceId} className="text-sm text-muted">
+                    {services.data.find((s) => s.id === p.serviceId)?.name}:{' '}
+                    <span className="num text-text">{peso(p.priceCentavos)}</span> per load
+                  </div>
+                ))}
+              </div>
+              <div className="flex shrink-0 gap-1">
+                <IconButton
+                  label={`Edit contract ${c.customerName}`}
+                  onClick={() => setModal({ kind: 'form', contract: c })}
+                >
+                  <Pencil aria-hidden className="size-4" />
+                </IconButton>
+                <IconButton
+                  label={`Remove contract ${c.customerName}`}
+                  variant="danger"
+                  onClick={() => setModal({ kind: 'remove', contract: c })}
+                >
+                  <Trash2 aria-hidden className="size-4" />
+                </IconButton>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {modal?.kind === 'form' && (
+        <ContractForm contract={modal.contract} services={dropOffs} onClose={close} />
+      )}
+      {modal?.kind === 'remove' && <RemoveContract contract={modal.contract!} onClose={close} />}
+    </div>
+  );
+}
+
+function ContractForm({
+  contract,
+  services,
+  onClose,
+}: {
+  contract?: Contract;
+  services: Service[];
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(contract?.customerName ?? '');
+  const [prices, setPrices] = useState<Record<number, string>>(
+    Object.fromEntries(
+      (contract?.prices ?? []).map((p) => [p.serviceId, centavosInput(p.priceCentavos)]),
+    ),
+  );
+  const [errors, setErrors] = useState<{ name?: string; prices?: string }>({});
+  const qc = useQueryClient();
+  const toast = useToast();
+  const save = useMutation({
+    mutationFn: (body: Omit<Contract, 'id'>) =>
+      contract ? api('PUT', `/contracts/${contract.id}`, body) : api('POST', '/contracts', body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.contracts });
+      toast('Contract saved.');
+      onClose();
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const filled = services
+      .filter((s) => prices[s.id]?.trim())
+      .map((s) => ({ serviceId: s.id, priceCentavos: parseCentavos(prices[s.id]!) ?? 0 }));
+    const errs: typeof errors = {};
+    if (!name.trim()) errs.name = 'Customer name is required.';
+    if (!filled.length) errs.prices = 'Enter at least one contract price.';
+    else if (filled.some((p) => p.priceCentavos <= 0))
+      errs.prices = 'Price must be more than zero.';
+    setErrors(errs);
+    if (!errs.name && !errs.prices) save.mutate({ customerName: name.trim(), prices: filled });
+  };
+
+  return (
+    <Dialog
+      title={contract ? 'Edit contract' : 'Add contract'}
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <SubmitButton form="contract" loading={save.isPending}>
+            Save contract
+          </SubmitButton>
+        </div>
+      }
+    >
+      <form id="contract" onSubmit={submit} noValidate className="flex flex-col gap-4">
+        {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
+        <Field label="Customer name" hint="Type this same name on New order." error={errors.name}>
+          {(a) => (
+            <Input
+              {...a}
+              maxLength={80}
+              autoComplete="off"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          )}
+        </Field>
+        {services.map((s) => (
+          <Field
+            key={s.id}
+            label={`${s.name} (₱ per load)`}
+            hint={`Shop price ${peso(s.pricePerLoadCentavos)}. Leave blank to use it.`}
+          >
+            {(a) => (
+              <Input
+                {...a}
+                inputMode="decimal"
+                value={prices[s.id] ?? ''}
+                onChange={(e) =>
+                  MONEY.test(e.target.value) && setPrices((p) => ({ ...p, [s.id]: e.target.value }))
+                }
+              />
+            )}
+          </Field>
+        ))}
+        {errors.prices && <Alert>{errors.prices}</Alert>}
+      </form>
+    </Dialog>
+  );
+}
+
+function RemoveContract({ contract, onClose }: { contract: Contract; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const remove = useMutation({
+    mutationFn: () => api('DELETE', `/contracts/${contract.id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.contracts });
+      toast('Contract removed.');
+      onClose();
+    },
+  });
+  return (
+    <Dialog
+      title="Remove contract?"
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
+            Remove contract
+          </Button>
+        </div>
+      }
+    >
+      {remove.isError && <Alert>{errorMessage(remove.error)}</Alert>}
+      <p className="break-words">
+        New orders for {contract.customerName} will use shop prices. Past orders keep their saved
+        prices.
+      </p>
+    </Dialog>
   );
 }
 

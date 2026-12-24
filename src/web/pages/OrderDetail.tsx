@@ -1,8 +1,8 @@
 // SCR-5 / FLOW-3–5.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   canTransition,
   ORDER_STATUSES,
@@ -16,7 +16,7 @@ import { api, ApiError, errorMessage, qk, type OrderDetail, type User } from '..
 import { can, isOwner } from '../lib/auth';
 import { dateTime, orderNo, peso } from '../lib/format';
 import { ErrorPage } from './ErrorPage';
-import { AdjustModal, EditOrderModal, PaymentModal } from './OrderModals';
+import { AdjustModal, ConfirmOrderModal, EditOrderModal, PaymentModal } from './OrderModals';
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex justify-between gap-4 py-1.5">
@@ -28,7 +28,8 @@ const Row = ({ label, children }: { label: string; children: ReactNode }) => (
 export function OrderDetailPage({ user }: { user: User }) {
   const id = Number(useParams().id);
   usePageTitle(Number.isInteger(id) && id > 0 ? `Order ${orderNo(id)}` : 'Order');
-  const [modal, setModal] = useState<'pay' | 'adjust' | 'edit' | null>(null);
+  const [modal, setModal] = useState<'pay' | 'adjust' | 'edit' | 'void' | 'delete' | null>(null);
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
   const query = useQuery({
@@ -70,6 +71,7 @@ export function OrderDetailPage({ user }: { user: User }) {
 
   const { order: o, payments, adjustments, addons } = query.data;
   const owner = isOwner(user);
+  const voided = o.paymentState === 'voided';
   const next = ORDER_STATUSES.filter((s) => canTransition(o.status, s));
   const currentIdx = ORDER_STATUSES.indexOf(o.status);
   const adjTotal = adjustments.reduce((s, a) => s + a.amountCentavos, 0);
@@ -82,12 +84,20 @@ export function OrderDetailPage({ user }: { user: User }) {
       >
         <ArrowLeft aria-hidden className="size-4" /> Orders
       </Link>
-      <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="font-mono text-[26px] leading-tight font-semibold sm:text-[32px]">
-          {orderNo(o.id)}
-        </h1>
-        <StatusChip status={o.status} />
-        <PaymentChip state={o.paymentState} />
+      <div className="mb-6 flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 className="font-mono text-[26px] leading-tight font-semibold sm:text-[32px]">
+            {orderNo(o.id)}
+          </h1>
+          <StatusChip status={o.status} />
+          <PaymentChip state={o.paymentState} />
+        </div>
+        {owner && (
+          <Button variant="danger" onClick={() => setModal('delete')}>
+            <Trash2 aria-hidden className="size-4" />
+            Delete
+          </Button>
+        )}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -174,6 +184,7 @@ export function OrderDetailPage({ user }: { user: User }) {
             <dl className="text-sm">
               <Row label="Base price">{peso(o.baseCentavos)}</Row>
               <Row label="Adjustments">{peso(adjTotal)}</Row>
+              {voided && <Row label="Voided">{peso(-(o.baseCentavos + adjTotal))}</Row>}
               <Row label="Total">{peso(o.totalCentavos)}</Row>
               <Row label="Paid">{peso(o.paidCentavos)}</Row>
             </dl>
@@ -189,7 +200,7 @@ export function OrderDetailPage({ user }: { user: User }) {
                   Add payment
                 </Button>
               )}
-              {owner && (
+              {owner && !voided && (
                 <>
                   <Button onClick={() => setModal('adjust')}>Adjust price</Button>
                   <Button
@@ -203,12 +214,20 @@ export function OrderDetailPage({ user }: { user: User }) {
                   >
                     Edit order
                   </Button>
+                  <Button variant="danger" onClick={() => setModal('void')}>
+                    Void
+                  </Button>
                 </>
               )}
             </div>
           </Card>
 
           <Card title="Payments">
+            {voided && payments.length > 0 && (
+              <p className="mb-2 text-sm text-muted">
+                Kept as history. Not counted, because the order is voided.
+              </p>
+            )}
             {payments.length === 0 ? (
               <p className="text-sm text-muted">No payments yet.</p>
             ) : (
@@ -230,6 +249,17 @@ export function OrderDetailPage({ user }: { user: User }) {
 
       {modal === 'pay' && <PaymentModal order={o} onClose={() => setModal(null)} />}
       {modal === 'adjust' && <AdjustModal order={o} onClose={() => setModal(null)} />}
+      {modal === 'void' && (
+        <ConfirmOrderModal action="void" order={o} onClose={() => setModal(null)} />
+      )}
+      {modal === 'delete' && (
+        <ConfirmOrderModal
+          action="delete"
+          order={o}
+          onClose={() => setModal(null)}
+          onDone={() => navigate('/orders', { replace: true })}
+        />
+      )}
       {modal === 'edit' && (
         <EditOrderModal order={o} addons={addons} onClose={() => setModal(null)} />
       )}

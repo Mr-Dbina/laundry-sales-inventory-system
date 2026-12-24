@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PackagePlus, Pencil, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import type { Direction } from '../../shared/pricing';
 import { DataTable } from '../components/DataTable';
 import { Dialog } from '../components/Dialog';
 import { usePageTitle } from '../components/Layout';
@@ -12,6 +13,7 @@ import {
   Chip,
   DECIMAL,
   DIGITS,
+  DirectionToggle,
   EmptyState,
   ErrorState,
   Field,
@@ -19,7 +21,6 @@ import {
   Input,
   PageHeader,
   Select,
-  SIGNED_DECIMAL,
   SkeletonRows,
   SubmitButton,
 } from '../components/ui';
@@ -253,6 +254,7 @@ function StockForm({
   onClose: () => void;
 }) {
   const [amount, setAmount] = useState('');
+  const [direction, setDirection] = useState<Direction>('deduct');
   const [error, setError] = useState<string>();
   const refresh = useRefreshItems();
   const toast = useToast();
@@ -261,7 +263,7 @@ function StockForm({
     mutationFn: (m: number) =>
       restock
         ? api('POST', `/inventory-items/${item.id}/restock`, { qtyMilli: m })
-        : api('POST', `/inventory-items/${item.id}/adjust`, { deltaMilli: m }),
+        : api('POST', `/inventory-items/${item.id}/adjust`, { direction, qtyMilli: m }),
     onSuccess: () => {
       refresh();
       toast(restock ? 'Stock added.' : 'Stock adjusted.');
@@ -271,15 +273,10 @@ function StockForm({
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const m = parseMilli(amount, !restock);
-    const err =
-      m === null || m === 0 || (restock && m < 0)
-        ? restock
-          ? 'Enter a quantity more than zero.'
-          : 'Enter a change that is not zero, like -1 or 2.5.'
-        : undefined;
-    setError(err);
-    if (!err) save.mutate(m!);
+    const m = parseMilli(amount);
+    if (!m) return setError('Enter a quantity more than zero.');
+    setError(undefined);
+    save.mutate(m);
   };
 
   return (
@@ -305,21 +302,15 @@ function StockForm({
           </span>
         </p>
         {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
-        <Field
-          label={restock ? `Quantity (${item.unit})` : `Change (${item.unit})`}
-          hint={restock ? undefined : 'Use a minus sign to remove stock, like -1.'}
-          error={error}
-        >
+        {!restock && <DirectionToggle value={direction} onChange={setDirection} />}
+        <Field label={`Quantity (${item.unit})`} error={error}>
           {(a) => (
             <Input
               {...a}
               autoFocus
               inputMode="decimal"
               value={amount}
-              onChange={(e) =>
-                (restock ? DECIMAL : SIGNED_DECIMAL).test(e.target.value) &&
-                setAmount(e.target.value)
-              }
+              onChange={(e) => DECIMAL.test(e.target.value) && setAmount(e.target.value)}
             />
           )}
         </Field>

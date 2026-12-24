@@ -84,7 +84,7 @@ describe('seed-consumables.sql', () => {
 
 describe('migration 0014 (litres to pcs)', () => {
   it('converts seeded soap stock at 10 L per pc and 1:10 mappings to 67 (65 after 0016)', () => {
-    migrateDown(t.db, 5); // 0018 back to 0014
+    migrateDown(t.db, 6); // 0019 back to 0014
     const units = () =>
       t.db
         .prepare(`SELECT DISTINCT unit, low_stock_threshold_milli AS th FROM inventory_items`)
@@ -92,7 +92,7 @@ describe('migration 0014 (litres to pcs)', () => {
     expect(units()).toEqual([{ unit: 'L', th: 2000 }]);
     t.db.exec(`UPDATE inventory_items SET quantity_milli = 25000`); // 25 L each
     t.db.exec(`UPDATE service_consumables SET qty_milli = 250 WHERE service_id = 13`); // owner edit
-    expect(migrateUp(t.db)).toHaveLength(5);
+    expect(migrateUp(t.db)).toHaveLength(6);
     expect(units()).toEqual([{ unit: 'pcs', th: 2000 }]);
     expect(stock()).toEqual({ 'Liquid detergent': 2500, Fabcon: 2500, Zonrox: 2500 });
     expect(
@@ -110,7 +110,7 @@ describe('migration 0014 (litres to pcs)', () => {
 
 describe('migration 0015 (shop services on, litre soaps to pcs)', () => {
   it('re-enables switched-off shop services and converts soaps re-created in litres', () => {
-    migrateDown(t.db, 4);
+    migrateDown(t.db, 5);
     t.db.exec(`UPDATE services SET is_active = 0 WHERE name LIKE 'Drop-off:%'`);
     t.db.exec(`UPDATE inventory_items SET unit = 'L', quantity_milli = 10000`); // 10 L each
     expect(migrateUp(t.db)).toEqual([
@@ -118,6 +118,7 @@ describe('migration 0015 (shop services on, litre soaps to pcs)', () => {
       '0016_soap_65_milli',
       '0017_single_dryer_wash_extension',
       '0018_two_order_statuses',
+      '0019_void_delete_contracts',
     ]);
     const on = t.db
       .prepare(`SELECT name FROM services WHERE is_active = 1 ORDER BY sort_order`)
@@ -138,7 +139,7 @@ describe('migration 0015 (shop services on, litre soaps to pcs)', () => {
 
 describe('migration 0016 (65 milli, 10 pcs back to 1 pc)', () => {
   it('moves the 67 default to 65, keeps owner edits, sets exact 10 pcs to 1 pc, and reverts', () => {
-    migrateDown(t.db, 3); // 0018, 0017, then 0016
+    migrateDown(t.db, 4); // 0019 back to 0016
     t.db.exec(`UPDATE service_consumables SET qty_milli = 250 WHERE service_id = 13`); // owner edit
     t.db.exec(`UPDATE inventory_items SET quantity_milli = 10000 WHERE name <> 'Zonrox'`);
     t.db.exec(`UPDATE inventory_items SET quantity_milli = 4000 WHERE name = 'Zonrox'`); // real stock
@@ -155,6 +156,7 @@ describe('migration 0016 (65 milli, 10 pcs back to 1 pc)', () => {
       '0016_soap_65_milli',
       '0017_single_dryer_wash_extension',
       '0018_two_order_statuses',
+      '0019_void_delete_contracts',
     ]);
     expect(maps()).toEqual([250, 250, 65, 65, 65, 65, 65]);
     expect(stock()).toEqual({ 'Liquid detergent': 1000, Fabcon: 1000, Zonrox: 4000 });
@@ -168,7 +170,7 @@ describe('migration 0016 (65 milli, 10 pcs back to 1 pc)', () => {
       { reason: 'adjustment', d: -9000 },
       { reason: 'adjustment', d: -9000 },
     ]);
-    migrateDown(t.db, 3);
+    migrateDown(t.db, 4);
     expect(stock()).toEqual({ 'Liquid detergent': 10000, Fabcon: 10000, Zonrox: 4000 });
     expect(maps()).toEqual([250, 250, 67, 67, 67, 67, 67]);
   });

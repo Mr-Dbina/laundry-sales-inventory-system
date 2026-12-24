@@ -6,8 +6,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   addonFitsService,
   basePriceCentavos,
+  customerPriceCentavos,
+  findContract,
   MAX_ADDON_QTY,
   MAX_LOADS,
+  type Contract,
 } from '../../shared/pricing';
 import { Dialog } from '../components/Dialog';
 import { useToast } from '../components/Toast';
@@ -96,6 +99,12 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
     queryKey: qk.addons,
     queryFn: () => api<Addon[]>('GET', '/addons'),
   });
+  const contracts = useQuery({
+    queryKey: qk.contracts,
+    queryFn: () => api<Contract[]>('GET', '/contracts'),
+  });
+  const contract = findContract(contracts.data ?? [], d.name);
+  const priceOf = (s: Service) => customerPriceCentavos(s, d.name, contracts.data ?? []);
   const active = services.data?.filter((s) => s.isActive) ?? [];
   const allAddons = addonList.data?.filter((a) => a.isActive) ?? [];
   const service = active.find((s) => String(s.id) === d.serviceId);
@@ -184,7 +193,7 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
   const addonText = chosen.map((a) => ` + ${a.qty} × ${a.name}`).join('');
   const preview =
     service && loads !== null
-      ? `${loads} × ${peso(service.pricePerLoadCentavos)}${addonText} = ${peso(basePriceCentavos(service.pricePerLoadCentavos, loads, chosen))}`
+      ? `${loads} × ${peso(priceOf(service))}${addonText} = ${peso(basePriceCentavos(priceOf(service), loads, chosen))}`
       : null;
 
   return (
@@ -216,7 +225,12 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
           !(save.error instanceof ApiError && save.error.code === 'DUPLICATE_REQUEST') && (
             <Alert>{errorMessage(save.error)}</Alert>
           )}
-        <Field id="no-name" label="Customer name" error={errors.name}>
+        <Field
+          id="no-name"
+          label="Customer name"
+          error={errors.name}
+          hint={contract && 'Contract customer. Contract prices apply to drop-off services.'}
+        >
           {(a) => (
             <Input
               {...a}
@@ -249,14 +263,14 @@ function NewOrderDrawer({ onClose }: { onClose: () => void }) {
           error={errors.serviceId}
           hint={
             service &&
-            `${peso(service.pricePerLoadCentavos)} per load${service.includesSoap ? '. Soap is deducted automatically for this service.' : ''}`
+            `${peso(priceOf(service))} per load${service.includesSoap ? '. Soap is deducted automatically for this service.' : ''}`
           }
           value={d.serviceId}
           onChange={changeService}
           placeholder={services.isPending ? 'Loading…' : 'Choose a service'}
           options={active.map((s) => ({
             value: String(s.id),
-            label: `${s.name} · ${peso(s.pricePerLoadCentavos)}/load`,
+            label: `${s.name} · ${peso(priceOf(s))}/load`,
           }))}
         />
         <Field id="no-loads" label="Loads" error={errors.loads}>

@@ -16,6 +16,7 @@ import {
 } from './middleware/security.js';
 import { authRoutes } from './routes/auth.js';
 import { catalogRoutes } from './routes/catalog.js';
+import { contractRoutes } from './routes/contracts.js';
 import { healthRoutes } from './routes/health.js';
 import { orderRoutes } from './routes/orders.js';
 import { reportRoutes } from './routes/reports.js';
@@ -72,6 +73,7 @@ export function createApp({
   );
   app.route('/api/v1', orderRoutes(orm));
   app.route('/api/v1', catalogRoutes(orm));
+  app.route('/api/v1', contractRoutes(orm));
   app.route('/api/v1', reportRoutes(orm));
   app.route('/api/v1', settingsRoutes(orm));
 

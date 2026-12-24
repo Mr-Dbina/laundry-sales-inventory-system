@@ -1,9 +1,22 @@
-import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import {
   addonFitsService,
   basePriceCentavos,
   canTransition,
   chargedWeightG,
+  customerPriceCentavos,
   loadWeightG,
   paymentState,
   STATUS_LABEL,
@@ -27,6 +40,7 @@ import {
 import { AppError } from '../errors.js';
 import { manilaDayStartUtc, manilaNextDayStartUtc } from '../lib/time.js';
 import { writeAudit } from './audit.js';
+import { listContracts } from './contracts.js';
 
 type OrderRow = typeof orders.$inferSelect;
 
@@ -39,7 +53,7 @@ export function toOrderSummary(o: OrderRow) {
     totalCentavos: o.totalCentavos,
     paidCentavos: o.paidCentavos,
     balanceCentavos: o.totalCentavos - o.paidCentavos,
-    paymentState: paymentState(o.totalCentavos, o.paidCentavos),
+    paymentState: o.voidedAt ? ('voided' as const) : paymentState(o.totalCentavos, o.paidCentavos),
     status: o.status,
     createdAt: o.createdAt,
     claimedAt: o.claimedAt,
@@ -61,8 +75,19 @@ export function toOrder(o: OrderRow) {
 }
 
 export function getOrderRow(orm: Orm, id: number): OrderRow {
-  const row = orm.select().from(orders).where(eq(orders.id, id)).get();
+  const row = orm
+    .select()
+    .from(orders)
+    .where(and(eq(orders.id, id), isNull(orders.deletedAt)))
+    .get();
   if (!row) throw new AppError('ORDER_NOT_FOUND', 404, 'Order not found.');
+  return row;
+}
+
+/** For every change to an order's money: a voided order stays at ₱0.00. */
+export function getBillableOrder(orm: Orm, id: number): OrderRow {
+  const row = getOrderRow(orm, id);
+  if (row.voidedAt) throw new AppError('ORDER_VOIDED', 409, 'This order is voided.');
   return row;
 }
 
@@ -161,7 +186,8 @@ export function createOrder(orm: Orm, actorId: number, input: CreateOrderInput) 
     const lines = resolveAddons(t, input.addons ?? []);
     checkAddonsFit(lines, service.includesSoap);
     const weightG = loadWeightG(loads);
-    const base = basePriceCentavos(service.pricePerLoadCentavos, loads, lines);
+    const price = customerPriceCentavos(service, input.customerName, listContracts(t));
+    const base = basePriceCentavos(price, loads, lines);
     const now = new Date().toISOString();
     const order = t
       .insert(orders)
@@ -174,7 +200,7 @@ export function createOrder(orm: Orm, actorId: number, input: CreateOrderInput) 
         includesSoap: service.includesSoap,
         weightG,
         chargedWeightG: chargedWeightG(weightG),
-        pricePerLoadCentavos: service.pricePerLoadCentavos,
+        pricePerLoadCentavos: price,
         loads,
         baseCentavos: base,
         totalCentavos: base,
@@ -245,7 +271,7 @@ export type ListOrdersQuery = {
 
 /** API-17: newest first; q is a name prefix or `#id` (IDX-8). */
 export function listOrders(orm: Orm, query: ListOrdersQuery) {
-  const where: SQL[] = [];
+  const where: SQL[] = [isNull(orders.deletedAt)];
   const q = query.q?.trim();
   if (q) {
     const id = /^#(\d+)$/.exec(q);
@@ -263,11 +289,12 @@ export function listOrders(orm: Orm, query: ListOrdersQuery) {
       sql`${orders.paidCentavos} > 0 AND ${orders.paidCentavos} < ${orders.totalCentavos}`,
     );
   if (query.paymentState === 'paid')
-    where.push(sql`${orders.paidCentavos} >= ${orders.totalCentavos}`);
+    where.push(sql`${orders.paidCentavos} >= ${orders.totalCentavos}`, isNull(orders.voidedAt));
+  if (query.paymentState === 'voided') where.push(isNotNull(orders.voidedAt));
   if (query.from) where.push(gte(orders.createdAt, manilaDayStartUtc(query.from)));
   if (query.to) where.push(lt(orders.createdAt, manilaNextDayStartUtc(query.to)));
 
-  const cond = where.length ? and(...where) : undefined;
+  const cond = and(...where);
   const total =
     orm
       .select({ n: sql<number>`count(*)` })
@@ -368,7 +395,7 @@ export function editOrder(
 ) {
   return orm.transaction((tx) => {
     const t = tx as Orm;
-    const before = getOrderRow(t, id);
+    const before = getBillableOrder(t, id);
     if (before.paidCentavos > 0)
       throw new AppError(
         'ORDER_PAID',
@@ -379,7 +406,9 @@ export function editOrder(
       input.serviceId !== undefined && input.serviceId !== before.serviceId
         ? getActiveService(t, input.serviceId)
         : null;
-    const price = service?.pricePerLoadCentavos ?? before.pricePerLoadCentavos;
+    const price = service
+      ? customerPriceCentavos(service, before.customerName, listContracts(t))
+      : before.pricePerLoadCentavos;
     const loads = input.loads ?? before.loads;
     const weightG = loadWeightG(loads);
     const oldLines = addonsOf(t, id);
@@ -400,7 +429,7 @@ export function editOrder(
           serviceId: service.id,
           serviceName: service.name,
           includesSoap: service.includesSoap,
-          pricePerLoadCentavos: service.pricePerLoadCentavos,
+          pricePerLoadCentavos: price,
         }),
         weightG,
         loads,
@@ -419,5 +448,42 @@ export function editOrder(
       new: { ...Object.fromEntries(fields.map((f) => [f, after![f]])), addons: lines },
     });
     return toOrder(after!);
+  });
+}
+
+/** Owner's own laundry: total and paid go to 0. Stock stays deducted, and the payment and
+ *  adjustment rows stay as history (reports skip payments of voided orders). */
+export function voidOrder(orm: Orm, actorId: number, id: number) {
+  return orm.transaction((tx) => {
+    const t = tx as Orm;
+    const before = getBillableOrder(t, id);
+    const now = new Date().toISOString();
+    const after = t
+      .update(orders)
+      .set({ totalCentavos: 0, paidCentavos: 0, voidedAt: now, updatedAt: now })
+      .where(eq(orders.id, id))
+      .returning()
+      .get()!;
+    writeAudit(t, actorId, 'order.voided', 'order', id, {
+      oldTotalCentavos: before.totalCentavos,
+      oldPaidCentavos: before.paidCentavos,
+    });
+    return toOrder(after);
+  });
+}
+
+/** Soft delete: hidden from lists, reports and sales. Stock movements are left as-is; corrections
+ *  go through inventory adjustments, as with editOrder. */
+export function deleteOrder(orm: Orm, actorId: number, id: number) {
+  return orm.transaction((tx) => {
+    const t = tx as Orm;
+    const before = getOrderRow(t, id);
+    const now = new Date().toISOString();
+    t.update(orders).set({ deletedAt: now, updatedAt: now }).where(eq(orders.id, id)).run();
+    writeAudit(t, actorId, 'order.deleted', 'order', id, {
+      totalCentavos: before.totalCentavos,
+      paidCentavos: before.paidCentavos,
+    });
+    return { id };
   });
 }

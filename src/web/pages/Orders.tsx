@@ -1,6 +1,6 @@
 // SCR-3. Filters live in the URL so back/refresh restore them.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ORDER_STATUSES, STATUS_LABEL } from '../../shared/pricing';
@@ -11,6 +11,7 @@ import {
   EmptyState,
   ErrorState,
   Field,
+  IconButton,
   Input,
   PageHeader,
   PaymentChip,
@@ -20,10 +21,10 @@ import {
   cx,
 } from '../components/ui';
 import { api, errorMessage, qk, qs, type OrderSummary, type Page, type User } from '../lib/api';
-import { can } from '../lib/auth';
+import { can, isOwner } from '../lib/auth';
 import { orderNo, peso, shortDate } from '../lib/format';
 import { useOpenNewOrder } from './NewOrder';
-import { PaymentModal } from './OrderModals';
+import { ConfirmOrderModal, PaymentModal } from './OrderModals';
 
 const LIMIT = 25;
 
@@ -33,6 +34,7 @@ export function OrdersPage({ user }: { user: User }) {
   const navigate = useNavigate();
   const openNew = useOpenNewOrder();
   const [paying, setPaying] = useState<OrderSummary | null>(null);
+  const [deleting, setDeleting] = useState<OrderSummary | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [search, setSearch] = useState(params.get('q') ?? '');
 
@@ -75,6 +77,7 @@ export function OrdersPage({ user }: { user: User }) {
     </Button>
   );
   const canPay = can(user, 'payments.record');
+  const owner = isOwner(user);
   const data = query.data;
   const start = data && data.total ? (data.page - 1) * data.limit + 1 : 0;
   const end = data ? Math.min(data.page * data.limit, data.total) : 0;
@@ -126,6 +129,7 @@ export function OrdersPage({ user }: { user: User }) {
             { value: 'unpaid', label: 'Unpaid' },
             { value: 'partial', label: 'Partial' },
             { value: 'paid', label: 'Paid' },
+            { value: 'voided', label: 'Voided' },
           ]}
         />
       </div>
@@ -171,23 +175,39 @@ export function OrdersPage({ user }: { user: User }) {
               },
               { header: 'Status', cell: (o) => <StatusChip status={o.status} /> },
               { header: 'Date', cell: (o) => shortDate(o.createdAt) },
-              ...(canPay
+              ...(canPay || owner
                 ? [
                     {
                       header: 'Actions',
-                      cell: (o: OrderSummary) =>
-                        o.balanceCentavos > 0 && (
-                          <Button
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPaying(o);
-                            }}
-                            aria-label={`Pay order ${orderNo(o.id)}`}
-                          >
-                            Pay
-                          </Button>
-                        ),
+                      align: 'right' as const,
+                      cell: (o: OrderSummary) => (
+                        <div className="flex justify-end gap-1">
+                          {canPay && o.balanceCentavos > 0 && (
+                            <Button
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPaying(o);
+                              }}
+                              aria-label={`Pay order ${orderNo(o.id)}`}
+                            >
+                              Pay
+                            </Button>
+                          )}
+                          {owner && (
+                            <IconButton
+                              label={`Delete order ${orderNo(o.id)}`}
+                              variant="danger"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeleting(o);
+                              }}
+                            >
+                              <Trash2 aria-hidden className="size-4" />
+                            </IconButton>
+                          )}
+                        </div>
+                      ),
                     },
                   ]
                 : []),
@@ -220,6 +240,9 @@ export function OrdersPage({ user }: { user: User }) {
         </>
       )}
       {paying && <PaymentModal order={paying} onClose={() => setPaying(null)} />}
+      {deleting && (
+        <ConfirmOrderModal action="delete" order={deleting} onClose={() => setDeleting(null)} />
+      )}
     </>
   );
 }

@@ -47,7 +47,7 @@ describe('auth on every new catalog route', () => {
     ['POST', '/inventory-items', { name: 'X', unit: 'kg' }, 'inventory.manage'],
     ['PATCH', '/inventory-items/1', { unit: 'g' }, 'inventory.manage'],
     ['POST', '/inventory-items/1/restock', { qtyMilli: 1 }, 'inventory.manage'],
-    ['POST', '/inventory-items/1/adjust', { deltaMilli: 1, note: 'x' }, 'inventory.manage'],
+    ['POST', '/inventory-items/1/adjust', { direction: 'add', qtyMilli: 1 }, 'inventory.manage'],
     ['DELETE', '/inventory-items/1', undefined, 'inventory.manage'],
   ];
   it.each(routes)(
@@ -255,27 +255,40 @@ describe('inventory (API-12 to API-16)', () => {
 
   it('adjust defaults the note, allows negative stock, and logs the reason', async () => {
     const a = (await newItem()).body.data;
-    const noNote = await call('POST', `/inventory-items/${a.id}/adjust`, { deltaMilli: -1500 });
+    const noNote = await call('POST', `/inventory-items/${a.id}/adjust`, {
+      direction: 'deduct',
+      qtyMilli: 1500,
+    });
     expect(noNote.status).toBe(201);
     expect(noNote.body.data.movement.note).toBe('manual adjustment');
     expect(
-      (await call('POST', `/inventory-items/${a.id}/adjust`, { deltaMilli: 1500, note: ' ' })).body
-        .data.movement.note,
+      (
+        await call('POST', `/inventory-items/${a.id}/adjust`, {
+          direction: 'add',
+          qtyMilli: 1500,
+          note: ' ',
+        })
+      ).body.data.movement.note,
     ).toBe('manual adjustment');
-    expect(
-      (await call('POST', `/inventory-items/${a.id}/adjust`, { deltaMilli: 0, note: 'x' })).status,
-    ).toBe(400);
+    for (const bad of [
+      { direction: 'deduct', qtyMilli: 0 },
+      { direction: 'deduct', qtyMilli: -5 },
+      { qtyMilli: 5 },
+    ])
+      expect((await call('POST', `/inventory-items/${a.id}/adjust`, bad)).status).toBe(400);
     expect(
       (
         await call('POST', `/inventory-items/${a.id}/adjust`, {
-          deltaMilli: 1,
+          direction: 'add',
+          qtyMilli: 1,
           note: 'x'.repeat(201),
         })
       ).status,
     ).toBe(400);
 
     const res = await call('POST', `/inventory-items/${a.id}/adjust`, {
-      deltaMilli: -1500,
+      direction: 'deduct',
+      qtyMilli: 1500,
       note: 'spilled',
     });
     expect(res.status).toBe(201);

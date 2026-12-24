@@ -1,10 +1,27 @@
 // FLOW-3 payment, FLOW-5 adjustment, owner edit (API-21). Small centered modals (CMP-6).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { addonFitsService, MAX_ADDON_QTY, MAX_LOADS } from '../../shared/pricing';
+import {
+  addonFitsService,
+  customerPriceCentavos,
+  MAX_ADDON_QTY,
+  MAX_LOADS,
+  signed,
+  type Contract,
+  type Direction,
+} from '../../shared/pricing';
 import { Dialog } from '../components/Dialog';
 import { useToast } from '../components/Toast';
-import { Alert, Button, Field, Input, Select, SubmitButton } from '../components/ui';
+import {
+  Alert,
+  Button,
+  DirectionToggle,
+  Field,
+  Input,
+  MONEY,
+  Select,
+  SubmitButton,
+} from '../components/ui';
 import {
   api,
   ApiError,
@@ -16,7 +33,7 @@ import {
   type OrderSummary,
   type Service,
 } from '../lib/api';
-import { centavosInput, parseCentavos, peso } from '../lib/format';
+import { centavosInput, orderNo, parseCentavos, peso } from '../lib/format';
 import { AddonQtyFields, wholeIn } from './NewOrder';
 
 const useRefreshOrder = () => {
@@ -157,6 +174,7 @@ export function PaymentModal({
 
 export function AdjustModal({ order, onClose }: { order: Order; onClose: () => void }) {
   const [amount, setAmount] = useState('');
+  const [direction, setDirection] = useState<Direction>('deduct');
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<{ amount?: string }>({});
   const refresh = useRefreshOrder();
@@ -164,6 +182,7 @@ export function AdjustModal({ order, onClose }: { order: Order; onClose: () => v
   const save = useMutation({
     mutationFn: (amountCentavos: number) =>
       api('POST', `/orders/${order.id}/adjustments`, {
+        direction,
         amountCentavos,
         reason: reason.trim() || null,
       }),
@@ -176,10 +195,10 @@ export function AdjustModal({ order, onClose }: { order: Order; onClose: () => v
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const c = parseCentavos(amount, true);
+    const c = parseCentavos(amount);
     const errs: typeof errors = {};
-    if (c === null || c === 0) errs.amount = 'Enter an amount that is not zero, like -50 or 20.';
-    else if (order.totalCentavos + c < order.paidCentavos)
+    if (!c) errs.amount = 'Enter an amount more than zero.';
+    else if (order.totalCentavos + signed(direction, c) < order.paidCentavos)
       errs.amount = 'This would make the total lower than the amount already paid.';
     setErrors(errs);
     if (!errs.amount) save.mutate(c!);
@@ -200,18 +219,15 @@ export function AdjustModal({ order, onClose }: { order: Order; onClose: () => v
     >
       <form id="adjust" onSubmit={submit} noValidate className="flex flex-col gap-4">
         {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
-        <Field
-          label="Amount (₱)"
-          hint="Use a minus sign to lower the price, like -50."
-          error={errors.amount}
-        >
+        <DirectionToggle value={direction} onChange={setDirection} />
+        <Field label="Amount (₱)" error={errors.amount}>
           {(a) => (
             <Input
               {...a}
               inputMode="decimal"
               autoFocus
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => MONEY.test(e.target.value) && setAmount(e.target.value)}
             />
           )}
         </Field>
@@ -226,6 +242,81 @@ export function AdjustModal({ order, onClose }: { order: Order; onClose: () => v
           )}
         </Field>
       </form>
+    </Dialog>
+  );
+}
+
+const CONFIRM = {
+  void: {
+    title: 'Void',
+    button: 'Void order',
+    done: 'Order voided.',
+    text: 'Total, paid and balance become ₱0.00, and Reports lists it under Owner. The stock it used stays deducted. This cannot be undone.',
+  },
+  delete: {
+    title: 'Delete',
+    button: 'Delete order',
+    done: 'Order deleted.',
+    text: 'It disappears from Orders, the Dashboard and Reports, with its payments. The stock it used stays deducted. This cannot be undone.',
+  },
+};
+
+/** Owner only: confirms Void or Delete. */
+export function ConfirmOrderModal({
+  action,
+  order,
+  onClose,
+  onDone = onClose,
+}: {
+  action: keyof typeof CONFIRM;
+  order: Pick<OrderSummary, 'id' | 'customerName' | 'paidCentavos'>;
+  onClose: () => void;
+  onDone?: () => void;
+}) {
+  const t = CONFIRM[action];
+  const qc = useQueryClient();
+  const refresh = useRefreshOrder();
+  const toast = useToast();
+  const run = useMutation({
+    mutationFn: () =>
+      action === 'void'
+        ? api('POST', `/orders/${order.id}/void`)
+        : api('DELETE', `/orders/${order.id}`),
+    onSuccess: () => {
+      // Leave the detail page before its order is refetched, or it flashes "not found".
+      onDone();
+      if (action === 'void') refresh(order.id);
+      else
+        for (const key of ['orders', 'summary', 'report'])
+          qc.invalidateQueries({ queryKey: [key] });
+      toast(t.done);
+    },
+  });
+  return (
+    <Dialog
+      title={`${t.title} ${orderNo(order.id)}?`}
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={run.isPending} onClick={() => run.mutate()}>
+            {t.button}
+          </Button>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        {run.isError && <Alert>{errorMessage(run.error)}</Alert>}
+        <p className="font-semibold break-words">{order.customerName}</p>
+        {order.paidCentavos > 0 && (
+          <Alert tone="warning">
+            {peso(order.paidCentavos)} is already paid. It will no longer count in Reports.
+          </Alert>
+        )}
+        <p>{t.text}</p>
+      </div>
     </Dialog>
   );
 }
@@ -254,6 +345,15 @@ export function EditOrderModal({
     queryKey: qk.addons,
     queryFn: () => api<Addon[]>('GET', '/addons'),
   });
+  const contracts = useQuery({
+    queryKey: qk.contracts,
+    queryFn: () => api<Contract[]>('GET', '/contracts'),
+  });
+  // The order's own service keeps its sale price, like the server does.
+  const priceOf = (s: Service) =>
+    s.id === order.serviceId
+      ? order.pricePerLoadCentavos
+      : customerPriceCentavos(s, order.customerName, contracts.data ?? []);
   // Add-ons already on the order keep their sale price; others show today's price.
   const allAddons = [
     ...current.map((a) => ({ id: a.addonId, name: a.addonName, priceCentavos: a.priceCentavos })),
@@ -316,7 +416,7 @@ export function EditOrderModal({
           onChange={changeService}
           options={options.map((s) => ({
             value: String(s.id),
-            label: `${s.name} · ${peso(s.pricePerLoadCentavos)}/load`,
+            label: `${s.name} · ${peso(priceOf(s))}/load`,
           }))}
         />
         <Field label="Loads" error={loadsError}>

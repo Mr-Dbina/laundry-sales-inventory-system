@@ -3,7 +3,7 @@ import type { Orm } from '../db/orm.js';
 import { orders, payments } from '../db/schema.js';
 import { AppError } from '../errors.js';
 import { writeAudit } from './audit.js';
-import { getOrderRow, toOrderSummary } from './orders.js';
+import { getBillableOrder, toOrderSummary } from './orders.js';
 
 export type PaymentInput = {
   amountCentavos: number;
@@ -27,7 +27,7 @@ export function recordPayment(orm: Orm, actorId: number, orderId: number, input:
           { paymentId: dup.id },
         ]);
     }
-    const order = getOrderRow(t, orderId);
+    const order = getBillableOrder(t, orderId);
     const balance = order.totalCentavos - order.paidCentavos;
     if (input.amountCentavos > balance)
       throw new AppError(

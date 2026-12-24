@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { OrderStatus } from '../../shared/pricing.js';
 import type { Orm } from '../db/orm.js';
 import { inventoryItems, orders, payments, users } from '../db/schema.js';
@@ -17,14 +17,20 @@ import { toOrderSummary } from './orders.js';
 // grouping uses date(x, '+8 hours') (FAIL-7).
 const createdIn = (from: string, to: string) =>
   and(
+    isNull(orders.deletedAt),
     gte(orders.createdAt, manilaDayStartUtc(from)),
     lt(orders.createdAt, manilaNextDayStartUtc(to)),
   );
+/** Needs a join on orders: payments of voided or deleted orders do not count. */
 const paidIn = (from: string, to: string) =>
   and(
+    isNull(orders.deletedAt),
+    isNull(orders.voidedAt),
     gte(payments.paidAt, manilaDayStartUtc(from)),
     lt(payments.paidAt, manilaNextDayStartUtc(to)),
   );
+/** Voided orders are the owner's own laundry, so they are not sales or customers. */
+const soldIn = (from: string, to: string) => and(createdIn(from, to), isNull(orders.voidedAt));
 const manilaDay = sql<string>`date(${orders.createdAt}, '+8 hours')`;
 
 const sumSales = (orm: Orm, from: string, to: string) =>
@@ -34,13 +40,14 @@ const sumSales = (orm: Orm, from: string, to: string) =>
       orders: sql<number>`count(*)`,
     })
     .from(orders)
-    .where(createdIn(from, to))
+    .where(soldIn(from, to))
     .get()!;
 
 function statusCounts(orm: Orm) {
   const rows = orm
     .select({ status: orders.status, n: sql<number>`count(*)` })
     .from(orders)
+    .where(isNull(orders.deletedAt))
     .groupBy(orders.status)
     .all();
   const counts: Record<OrderStatus, number> = { received: 0, claimed: 0 };
@@ -48,8 +55,9 @@ function statusCounts(orm: Orm) {
   return counts;
 }
 
-/** Count and the 5 newest orders matching `where`. */
-function newestOrders(orm: Orm, where: SQL) {
+/** Count and the 5 newest orders matching `match`. */
+function newestOrders(orm: Orm, match: SQL) {
+  const where = and(match, isNull(orders.deletedAt));
   const count = orm
     .select({ n: sql<number>`count(*)` })
     .from(orders)
@@ -75,7 +83,7 @@ export function dashboardSummary(orm: Orm, date = manilaToday()) {
     orm
       .select({ name: orders.customerName })
       .from(orders)
-      .where(createdIn(date, date))
+      .where(soldIn(date, date))
       .all()
       .map((o) => o.name.trim().toLowerCase()),
   ).size;
@@ -96,7 +104,10 @@ export function dashboardSummary(orm: Orm, date = manilaToday()) {
     customersToday,
     // Partly paid orders count as unpaid.
     unpaid: newestOrders(orm, sql`${orders.totalCentavos} > ${orders.paidCentavos}`),
-    paid: newestOrders(orm, sql`${orders.paidCentavos} >= ${orders.totalCentavos}`),
+    paid: newestOrders(
+      orm,
+      sql`${orders.paidCentavos} >= ${orders.totalCentavos} AND ${orders.voidedAt} IS NULL`,
+    ),
     unclaimed: newestOrders(orm, eq(orders.status, 'received')),
     claimed: newestOrders(orm, eq(orders.status, 'claimed')),
     lowStockCount,
@@ -113,7 +124,7 @@ export function salesSeries(orm: Orm, period: Period, anchor = manilaToday()) {
       orders: sql<number>`count(*)`,
     })
     .from(orders)
-    .where(createdIn(range.from, range.to))
+    .where(soldIn(range.from, range.to))
     .groupBy(manilaDay)
     .all();
   const buckets = fillBuckets(range.buckets, days);
@@ -142,16 +153,25 @@ export const salesByService = (orm: Orm, from: string, to: string) =>
       salesCentavos: sql<number>`sum(${orders.totalCentavos})`,
     })
     .from(orders)
-    .where(createdIn(from, to))
+    .where(soldIn(from, to))
     .groupBy(orders.serviceName)
     .orderBy(desc(sql`sum(${orders.totalCentavos})`), asc(orders.serviceName))
     .all();
+
+/** The "Owner — ₱0.00" line of the sales report. */
+export const voidedOrdersCount = (orm: Orm, from: string, to: string) =>
+  orm
+    .select({ n: sql<number>`count(*)` })
+    .from(orders)
+    .where(and(createdIn(from, to), isNotNull(orders.voidedAt)))
+    .get()!.n;
 
 /** API-27. */
 export function paymentsByMethod(orm: Orm, from: string, to: string) {
   const rows = orm
     .select({ method: payments.method, n: sql<number>`sum(${payments.amountCentavos})` })
     .from(payments)
+    .innerJoin(orders, eq(orders.id, payments.orderId))
     .where(paidIn(from, to))
     .groupBy(payments.method)
     .all();
@@ -166,7 +186,7 @@ export function utangReport(orm: Orm, today = manilaToday()) {
   return orm
     .select({ row: orders, day: manilaDay })
     .from(orders)
-    .where(sql`${orders.totalCentavos} > ${orders.paidCentavos}`)
+    .where(and(sql`${orders.totalCentavos} > ${orders.paidCentavos}`, isNull(orders.deletedAt)))
     .orderBy(asc(orders.createdAt), asc(orders.id))
     .all()
     .map(({ row, day }) => ({

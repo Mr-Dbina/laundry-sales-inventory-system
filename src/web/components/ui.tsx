@@ -24,7 +24,13 @@ import {
   type ReactNode,
   type TextareaHTMLAttributes,
 } from 'react';
-import { STATUS_LABEL, type OrderStatus, type PaymentState } from '../../shared/pricing';
+import {
+  DIRECTIONS,
+  STATUS_LABEL,
+  type Direction,
+  type OrderStatus,
+  type PaymentState,
+} from '../../shared/pricing';
 import { OFFLINE_ERROR } from '../lib/api';
 import { useOnline } from '../lib/net';
 
@@ -641,7 +647,38 @@ export const DIGITS = /^\d{0,9}$/;
 export const DECIMAL = /^\d{0,9}(\.\d{0,3})?$/;
 /** Pesos: at most 2 decimals. */
 export const MONEY = /^\d{0,9}(\.\d{0,2})?$/;
-export const SIGNED_DECIMAL = /^-?\d{0,9}(\.\d{0,3})?$/;
+
+/** Add or deduct, so nobody has to type a minus sign. */
+export function DirectionToggle({
+  value,
+  onChange,
+}: {
+  value: Direction;
+  onChange: (value: Direction) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-1">
+      <legend className="mb-1 text-sm font-medium">Add or deduct</legend>
+      <div className="flex gap-2">
+        {DIRECTIONS.map((d) => (
+          <label
+            key={d}
+            className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 has-checked:border-accent-solid has-checked:bg-surface-2"
+          >
+            <input
+              type="radio"
+              name="direction"
+              value={d}
+              checked={value === d}
+              onChange={() => onChange(d)}
+            />
+            {d === 'add' ? 'Add' : 'Deduct'}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export function PasswordInput(p: InputHTMLAttributes<HTMLInputElement>) {
   const [show, setShow] = useState(false);
@@ -735,6 +772,7 @@ const PAY: Record<PaymentState, [Tone, string]> = {
   unpaid: ['danger', 'Unpaid'],
   partial: ['warning', 'Partial'],
   paid: ['success', 'Paid'],
+  voided: ['muted', 'Voided'],
 };
 export const PaymentChip = ({ state }: { state: PaymentState }) => (
   <Chip tone={PAY[state][0]}>{PAY[state][1]}</Chip>

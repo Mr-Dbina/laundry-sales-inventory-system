@@ -78,6 +78,7 @@ export const qk = {
   series: (period: string) => ['series', period] as const,
   report: (name: string, params: object) => ['report', name, params] as const,
   settings: ['settings'] as const,
+  contracts: ['contracts'] as const,
 };
 
 // ---- API shapes (TRD 3.3) ----

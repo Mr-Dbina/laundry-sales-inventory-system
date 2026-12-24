@@ -26,7 +26,39 @@ export function basePriceCentavos(
   return pricePerLoadCentavos * loads + addons.reduce((sum, a) => sum + a.priceCentavos * a.qty, 0);
 }
 
-export type PaymentState = 'unpaid' | 'partial' | 'paid';
+/** Contract prices apply to these only. The shop's service names carry the category. */
+export const isDropOff = (serviceName: string) => /^drop-off\b/i.test(serviceName.trim());
+
+/** Customers have no id, so a contract matches by name, ignoring case and extra spaces. */
+export const customerKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+export type Contract = {
+  id: number;
+  customerName: string;
+  prices: { serviceId: number; priceCentavos: number }[];
+};
+
+export const findContract = (contracts: Contract[], customerName: string) =>
+  contracts.find((c) => customerKey(c.customerName) === customerKey(customerName));
+
+/** Price per load for this customer: the contract price on drop-off, else the shop price. */
+export const customerPriceCentavos = (
+  service: { id: number; name: string; pricePerLoadCentavos: number },
+  customerName: string,
+  contracts: Contract[],
+): number =>
+  (isDropOff(service.name) &&
+    findContract(contracts, customerName)?.prices.find((p) => p.serviceId === service.id)
+      ?.priceCentavos) ||
+  service.pricePerLoadCentavos;
+
+/** Forms send a positive number and a direction, never a minus sign. */
+export const DIRECTIONS = ['add', 'deduct'] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+export const signed = (direction: Direction, n: number) => (direction === 'deduct' ? -n : n);
+
+export const PAYMENT_STATES = ['unpaid', 'partial', 'paid', 'voided'] as const;
+export type PaymentState = (typeof PAYMENT_STATES)[number];
 
 export function paymentState(totalCentavos: number, paidCentavos: number): PaymentState {
   if (paidCentavos >= totalCentavos) return 'paid';

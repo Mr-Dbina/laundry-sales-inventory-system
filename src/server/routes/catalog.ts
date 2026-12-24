@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { DIRECTIONS, signed } from '../../shared/pricing.js';
 import type { Orm } from '../db/orm.js';
 import { requireAuth, requireOwner, requirePermission } from '../middleware/auth.js';
 import { parseBody, parseValue } from '../middleware/validate.js';
@@ -100,7 +101,8 @@ const restockSchema = z.object({
 });
 // The form has no reason field; the DB requires a note on adjustments, so default it.
 const adjustSchema = z.object({
-  deltaMilli: milli.refine((v) => v !== 0, 'Change cannot be zero.'),
+  direction: z.enum(DIRECTIONS),
+  qtyMilli: milli.positive('Quantity must be more than zero.'),
   note: z
     .string()
     .trim()
@@ -183,8 +185,9 @@ export function catalogRoutes(orm: Orm) {
 
   app.post('/inventory-items/:id/adjust', requirePermission('inventory.manage'), async (c) => {
     const iid = id(c.req.param('id'));
-    const { deltaMilli, note } = await parseBody(c, adjustSchema);
-    return c.json(ok(moveStock(orm, c.get('user')!.id, iid, 'adjustment', deltaMilli, note)), 201);
+    const { direction, qtyMilli, note } = await parseBody(c, adjustSchema);
+    const delta = signed(direction, qtyMilli);
+    return c.json(ok(moveStock(orm, c.get('user')!.id, iid, 'adjustment', delta, note)), 201);
   });
 
   return app;

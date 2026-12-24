@@ -120,11 +120,20 @@ test('FLOW-6 restock: add item, invalid quantity, restock, low badge', async ({ 
   await page.getByRole('button', { name: 'Adjust Ariel powder' }).click();
   dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Reason')).toHaveCount(0);
-  await dialog.getByLabel('Change (kg)').pressSequentially('-1');
+  await expect(dialog.getByLabel('Deduct')).toBeChecked();
+  await expect(dialog.getByLabel('Quantity (kg)')).toBeFocused();
+  await dialog.getByLabel('Quantity (kg)').fill('0');
+  await dialog.getByRole('button', { name: 'Save adjustment' }).click();
+  await expect(dialog.getByText('Enter a quantity more than zero.')).toBeVisible();
+  await dialog.getByLabel('Quantity (kg)').fill('');
+  await dialog.getByLabel('Quantity (kg)').pressSequentially('-1');
+  await expect(dialog.getByLabel('Quantity (kg)')).toHaveValue('1'); // no minus sign
   await dialog.getByRole('button', { name: 'Save adjustment' }).click();
   await expect(dialog).toBeHidden();
+  await expect(row).toContainText('4 kg');
   await page.getByRole('button', { name: 'Adjust Ariel powder' }).click();
-  await page.getByRole('dialog').getByLabel('Change (kg)').fill('1');
+  await page.getByRole('dialog').getByLabel('Add', { exact: true }).check();
+  await page.getByRole('dialog').getByLabel('Quantity (kg)').fill('1');
   await page.getByRole('dialog').getByRole('button', { name: 'Save adjustment' }).click();
   await expect(row).toContainText('5 kg');
 });
@@ -147,7 +156,13 @@ test('FLOW-7 configure service price and soap mapping', async ({ page }) => {
 
   await expect(page.getByText('Wash, dry, fold + soap')).toHaveCount(0); // old examples hidden
   await expect(page.getByRole('switch')).toHaveCount(0); // no Active switch on services
-  await expect(page.getByRole('tab')).toHaveText(['Services', 'Soap mapping', 'Backup', 'Account']);
+  await expect(page.getByRole('tab')).toHaveText([
+    'Services',
+    'Contracts',
+    'Soap mapping',
+    'Backup',
+    'Account',
+  ]);
 
   await page.getByRole('tab', { name: 'Soap mapping' }).click();
   await pick(page, 'Service or add-on', 'Drop-off: standard wash');
@@ -270,8 +285,10 @@ test('FLOW-5 owner adjustment: below-paid blocked, discount saved, edit locked',
   await page.getByRole('button', { name: 'Adjust price' }).click();
   const dialog = page.getByRole('dialog', { name: 'Adjust price' });
   await dialog.getByRole('button', { name: 'Save adjustment' }).click();
-  await expect(dialog.getByText('Enter an amount that is not zero, like -50 or 20.')).toBeVisible();
-  await dialog.getByLabel('Amount (₱)').fill('-400');
+  await expect(dialog.getByText('Enter an amount more than zero.')).toBeVisible();
+  await expect(dialog.getByLabel('Deduct')).toBeChecked();
+  await dialog.getByLabel('Amount (₱)').pressSequentially('-400');
+  await expect(dialog.getByLabel('Amount (₱)')).toHaveValue('400'); // no minus sign
   await dialog.getByRole('button', { name: 'Save adjustment' }).click();
   await expect(
     dialog.getByText('This would make the total lower than the amount already paid.'),
@@ -281,7 +298,7 @@ test('FLOW-5 owner adjustment: below-paid blocked, discount saved, edit locked',
   await expect(
     dialog.getByText('This would make the total lower than the amount already paid.'),
   ).toBeVisible();
-  await dialog.getByLabel('Amount (₱)').fill('-50');
+  await dialog.getByLabel('Amount (₱)').fill('50');
   await dialog.getByRole('button', { name: 'Save adjustment' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('balance')).toHaveText('₱140.00');

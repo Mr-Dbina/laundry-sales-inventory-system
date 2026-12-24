@@ -146,3 +146,90 @@ test('installable: manifest and its icons load', async ({ page, request }) => {
   for (const { src } of [...manifest.icons, { src: '/icon-180.png' }])
     expect((await request.get(src)).headers()['content-type'], src).toBe('image/png');
 });
+
+test('contract price on New order, then void and delete the order', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginOwner(page);
+  await page.goto('/settings?tab=contracts');
+  await page.getByRole('button', { name: 'Add contract' }).click();
+  let dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel(/^Self-service/)).toHaveCount(0); // drop-off only
+  await dialog.getByRole('button', { name: 'Save contract' }).click();
+  await expect(dialog.getByText('Enter at least one contract price.')).toBeVisible();
+  await dialog.getByLabel('Customer name').fill('Acme Office');
+  await dialog.getByLabel('Drop-off: standard wash (₱ per load)').fill('190');
+  await dialog.getByRole('button', { name: 'Save contract' }).click();
+  await expect(page.getByRole('list', { name: 'Contracts' })).toContainText('₱190.00');
+  await page.getByRole('button', { name: 'Edit contract Acme Office' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Drop-off: standard wash (₱ per load)').fill('180');
+  await dialog.getByRole('button', { name: 'Save contract' }).click();
+  await expect(page.getByRole('list', { name: 'Contracts' })).toContainText('₱180.00');
+  await page.screenshot({ path: 'test-results/screens/contracts-1440.png' });
+
+  await page.goto('/orders?new=1');
+  const drawer = page.getByRole('dialog', { name: 'New order' });
+  await drawer.getByLabel('Customer name').fill('acme office');
+  await expect(drawer.getByText(/^Contract customer/)).toBeVisible();
+  const service = drawer.getByRole('combobox', { name: 'Service', exact: true });
+  await service.click();
+  await page.getByRole('option', { name: 'Self-service: wash + dry · ₱160.00/load' }).click();
+  await expect(drawer.getByTestId('price-preview')).toHaveText('1 × ₱160.00 = ₱160.00');
+  await service.click();
+  await page.getByRole('option', { name: 'Drop-off: standard wash · ₱180.00/load' }).click();
+  await expect(drawer.getByTestId('price-preview')).toHaveText('1 × ₱180.00 = ₱180.00');
+  await drawer.getByRole('button', { name: 'Save order' }).click();
+  await expect(page.getByTestId('balance')).toHaveText('₱180.00');
+  const url = page.url();
+  const no = (await page.getByRole('heading', { level: 1 }).textContent())!;
+
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Amount (₱)').fill('100');
+  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await expect(page.getByTestId('balance')).toHaveText('₱80.00');
+  await page.screenshot({ path: 'test-results/screens/order-actions-1440.png' });
+  await page.getByRole('button', { name: 'Void', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Void order' }).click();
+  await expect(page.getByTestId('balance')).toHaveText('₱0.00');
+  await expect(page.getByText('Voided', { exact: true }).first()).toBeVisible();
+  for (const name of ['Add payment', 'Adjust price', 'Edit order', 'Void'])
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/screens/order-voided-1440.png' });
+
+  await page.goto('/reports');
+  await expect(page.getByRole('row', { name: /Owner — ₱0\.00/ })).toBeVisible();
+  await page.screenshot({ path: 'test-results/screens/reports-owner-1440.png' });
+  await page.goto('/orders?payment=voided');
+  const row = page.getByRole('row', { name: new RegExp(no) });
+  await expect(row).toContainText('Voided');
+
+  // Delete from the table: cancel keeps it. Then delete from the detail header.
+  await page.getByRole('button', { name: `Delete order ${no}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(row).toBeVisible();
+  await page.goto(url);
+  const del = page.getByRole('button', { name: 'Delete', exact: true });
+  const [h, b] = [
+    await page.getByRole('heading', { level: 1 }).boundingBox(),
+    await del.boundingBox(),
+  ];
+  expect(b!.x).toBeGreaterThan(h!.x + 600); // upper right, same line as the order number
+  expect(Math.abs(b!.y - h!.y)).toBeLessThan(20);
+  await del.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete order' }).click();
+  await expect(page).toHaveURL(/\/orders$/);
+  await expect(page.getByText('Order deleted.')).toBeVisible();
+  await expect(page.getByRole('row', { name: /Maria Santos/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: new RegExp(no) })).toHaveCount(0);
+
+  // And straight from the table.
+  await page.getByRole('button', { name: 'Delete order #00002' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete order' }).click();
+  await expect(page.getByRole('row', { name: /#00002/ })).toHaveCount(0);
+
+  await page.goto('/settings?tab=contracts');
+  await page.getByRole('button', { name: 'Remove contract Acme Office' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove contract' }).click();
+  await expect(page.getByText('No contracts yet.')).toBeVisible();
+});

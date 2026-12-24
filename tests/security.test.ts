@@ -133,7 +133,12 @@ describe('SEC-8 access control', () => {
     ['PUT', '/services/13/consumables', { items: [] }],
     ['PUT', '/addons/1/consumables', { items: [] }],
     ['PATCH', '/orders/1', { loads: 2 }],
-    ['POST', '/orders/1/adjustments', { amountCentavos: -100, reason: 'x' }],
+    ['POST', '/orders/1/adjustments', { direction: 'deduct', amountCentavos: 100 }],
+    ['POST', '/orders/1/void'],
+    ['DELETE', '/orders/1'],
+    ['POST', '/contracts', { customerName: 'X', prices: [{ serviceId: 13, priceCentavos: 1 }] }],
+    ['PUT', '/contracts/1', { customerName: 'X', prices: [{ serviceId: 13, priceCentavos: 1 }] }],
+    ['DELETE', '/contracts/1'],
   ];
 
   it('staff calling owner endpoints directly (curl-like, no Origin) get 403; anonymous get 401', async () => {
@@ -156,6 +161,7 @@ describe('SEC-8 access control', () => {
       ['PATCH', '/orders/1/status'],
       ['POST', '/orders/1/payments'],
       ['GET', '/services'],
+      ['GET', '/contracts'],
       ['GET', '/inventory-items'],
       ['POST', '/inventory-items'],
       ['PATCH', '/inventory-items/1'],

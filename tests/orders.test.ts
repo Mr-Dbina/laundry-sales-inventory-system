@@ -258,7 +258,7 @@ describe('GET /orders and /orders/:id (API-17, API-19)', () => {
     await t.request(
       'POST',
       '/orders/1/adjustments',
-      { amountCentavos: -5000, reason: 'Fold not done' },
+      { direction: 'deduct', amountCentavos: 5000, reason: 'Fold not done' },
       owner,
     );
     await t.request(
@@ -341,7 +341,7 @@ describe('POST /orders/:id/payments (API-23)', () => {
     await t.request(
       'POST',
       '/orders/1/adjustments',
-      { amountCentavos: -20000, reason: 'Promo' },
+      { direction: 'deduct', amountCentavos: 20000, reason: 'Promo' },
       owner,
     ); // ₱500
   });
@@ -417,7 +417,11 @@ describe('POST /orders/:id/adjustments (API-22)', () => {
     t.request('POST', '/orders/1/adjustments', body, cookie);
 
   it('TEST-15: changes the total and logs the owner and reason', async () => {
-    const res = await adjust({ amountCentavos: -5000, reason: ' Fold not done ' });
+    const res = await adjust({
+      direction: 'deduct',
+      amountCentavos: 5000,
+      reason: ' Fold not done ',
+    });
     expect(res.status).toBe(201);
     const body = await json(res);
     expect(body.data.adjustment).toMatchObject({
@@ -427,8 +431,8 @@ describe('POST /orders/:id/adjustments (API-22)', () => {
     });
     expect(body.data.order).toMatchObject({ totalCentavos: 83000, balanceCentavos: 83000 });
     expect(
-      (await json(await adjust({ amountCentavos: 3000, reason: 'Extra drying' }))).data.order
-        .totalCentavos,
+      (await json(await adjust({ direction: 'add', amountCentavos: 3000, reason: 'Extra drying' })))
+        .data.order.totalCentavos,
     ).toBe(86000);
     const audit = t.db
       .prepare(
@@ -445,10 +449,13 @@ describe('POST /orders/:id/adjustments (API-22)', () => {
 
   it('TEST-16: rejects an adjustment that drops the total below paid', async () => {
     await t.request('POST', '/orders/1/payments', { amountCentavos: 80000, method: 'cash' }, staff);
-    const res = await adjust({ amountCentavos: -8001, reason: 'Too much' });
+    const res = await adjust({ direction: 'deduct', amountCentavos: 8001, reason: 'Too much' });
     expect(res.status).toBe(409);
     expect((await json(res)).error.code).toBe('TOTAL_BELOW_PAID');
-    expect((await adjust({ amountCentavos: -8000, reason: 'Exactly to paid' })).status).toBe(201);
+    expect(
+      (await adjust({ direction: 'deduct', amountCentavos: 8000, reason: 'Exactly to paid' }))
+        .status,
+    ).toBe(201);
     expect(
       t.db.prepare(`SELECT total_centavos AS t, paid_centavos AS p FROM orders`).get(),
     ).toEqual({
@@ -457,15 +464,21 @@ describe('POST /orders/:id/adjustments (API-22)', () => {
     });
   });
 
-  it('rejects zero and staff', async () => {
-    expect((await adjust({ amountCentavos: 0, reason: 'x' })).status).toBe(400);
-    expect((await adjust({ amountCentavos: -100, reason: 'x' }, staff)).status).toBe(403);
+  it('rejects zero, negative numbers, a missing direction, and staff', async () => {
+    expect((await adjust({ direction: 'deduct', amountCentavos: -100 })).status).toBe(400);
+    expect((await adjust({ amountCentavos: 100 })).status).toBe(400);
+    expect((await adjust({ direction: 'add', amountCentavos: 0, reason: 'x' })).status).toBe(400);
+    expect(
+      (await adjust({ direction: 'deduct', amountCentavos: 100, reason: 'x' }, staff)).status,
+    ).toBe(403);
     expect(count('order_adjustments')).toBe(0);
   });
 
   it('accepts a blank or missing reason', async () => {
-    expect((await adjust({ amountCentavos: -100, reason: '  ' })).status).toBe(201);
-    expect((await adjust({ amountCentavos: -100 })).status).toBe(201);
+    expect((await adjust({ direction: 'deduct', amountCentavos: 100, reason: '  ' })).status).toBe(
+      201,
+    );
+    expect((await adjust({ direction: 'deduct', amountCentavos: 100 })).status).toBe(201);
     expect(t.db.prepare(`SELECT reason FROM order_adjustments`).all()).toEqual([
       { reason: 'No reason given' },
       { reason: 'No reason given' },
@@ -484,7 +497,7 @@ describe('PATCH /orders/:id (API-21)', () => {
     await t.request(
       'POST',
       '/orders/1/adjustments',
-      { amountCentavos: -1000, reason: 'Promo' },
+      { direction: 'deduct', amountCentavos: 1000, reason: 'Promo' },
       owner,
     );
     const res = await edit({ serviceId: 16, loads: 2 }); // 2 × ₱160

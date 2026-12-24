@@ -64,7 +64,11 @@ export function ReportsPage() {
 
   const sales = useQuery({
     queryKey: qk.report('sales', { from, to }),
-    queryFn: () => api<{ rows: SalesRow[] }>('GET', `/reports/sales-by-service${qs({ from, to })}`),
+    queryFn: () =>
+      api<{ rows: SalesRow[]; voidedOrders: number }>(
+        'GET',
+        `/reports/sales-by-service${qs({ from, to })}`,
+      ),
     enabled: tab === 'sales' && !rangeError,
   });
   const payments = useQuery({
@@ -95,6 +99,13 @@ export function ReportsPage() {
     );
   };
 
+  // Voided orders are the owner's own laundry: one ₱0.00 line after the services.
+  const salesRows = [
+    ...(sales.data?.rows ?? []),
+    ...(sales.data?.voidedOrders
+      ? [{ serviceName: `Owner — ${peso(0)}`, orders: sales.data.voidedOrders, salesCentavos: 0 }]
+      : []),
+  ];
   const active = { sales, payments, utang }[tab];
 
   return (
@@ -170,12 +181,12 @@ export function ReportsPage() {
         ) : active.isError ? (
           <ErrorState message={errorMessage(active.error)} onRetry={() => active.refetch()} />
         ) : tab === 'sales' ? (
-          !sales.data?.rows.length ? (
+          !salesRows.length ? (
             <EmptyState message="No sales in this date range." />
           ) : (
             <DataTable
               caption="Sales by service"
-              rows={sales.data.rows}
+              rows={salesRows}
               rowKey={(r) => r.serviceName}
               columns={[
                 { header: 'Service', primary: true, cell: (r) => r.serviceName },

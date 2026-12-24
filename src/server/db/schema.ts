@@ -91,7 +91,31 @@ export const orders = sqliteTable('orders', {
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
   claimedAt: text('claimed_at'),
+  voidedAt: text('voided_at'),
+  deletedAt: text('deleted_at'),
 });
+
+export const contracts = sqliteTable('contracts', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  customerName: text('customer_name').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  deletedAt: text('deleted_at'),
+});
+
+export const contractPrices = sqliteTable(
+  'contract_prices',
+  {
+    contractId: integer('contract_id')
+      .notNull()
+      .references(() => contracts.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    serviceId: integer('service_id')
+      .notNull()
+      .references(() => services.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    priceCentavos: integer('price_centavos').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.contractId, t.serviceId] })],
+);
 
 export const addons = sqliteTable('addons', {
   id: integer('id').primaryKey({ autoIncrement: true }),

@@ -3,7 +3,7 @@ import type { Orm } from '../db/orm.js';
 import { orderAdjustments, orders } from '../db/schema.js';
 import { AppError } from '../errors.js';
 import { writeAudit } from './audit.js';
-import { getOrderRow, toOrderSummary } from './orders.js';
+import { getBillableOrder, toOrderSummary } from './orders.js';
 
 /** API-22: owner-only signed correction; the total may never drop below what is paid. */
 export function addAdjustment(
@@ -14,7 +14,7 @@ export function addAdjustment(
 ) {
   return orm.transaction((tx) => {
     const t = tx as Orm;
-    const order = getOrderRow(t, orderId);
+    const order = getBillableOrder(t, orderId);
     const newTotal = order.totalCentavos + input.amountCentavos;
     if (newTotal < order.paidCentavos)
       throw new AppError(
