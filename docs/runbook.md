@@ -125,6 +125,20 @@ npm run create-owner
 (Get-Content .env) -replace '^OWNER_PASSWORD=.*','OWNER_PASSWORD=' | Set-Content .env
 ```
 
+### Desktop launcher (no service)
+
+Use this or the service in section 2, not both: closing the launcher window stops whatever LaundryTrack server is on port 3010.
+
+```powershell
+pwsh scripts/windows/install-launcher.ps1   # from the repo; no admin needed
+```
+
+The **LaundryTrack** desktop shortcut starts the server hidden, waits for the health check and opens the app in its own Edge
+window. Closing the window stops the server. Startup errors: `C:\LaundryTrack\logs\launcher.log`.
+Close the window before running `deploy.ps1`.
+
+This is the PC's own database. It does not sync with Railway (section 0).
+
 ## 2. Windows service, nightly backup, power (Administrator)
 
 ```powershell
